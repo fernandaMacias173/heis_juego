@@ -11,11 +11,14 @@ import '../juego/partida.dart';
 import '../modelos/heroe.dart';
 import '../estado/progreso.dart';
 import '../modelos/mundo.dart';
+import '../modelos/podio.dart';
+import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
 import '../widgets/escena.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/formas_calor.dart';
+import '../widgets/heroe_vestido.dart';
 import '../widgets/paisaje.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
@@ -23,6 +26,7 @@ import '../widgets/tocable.dart';
 import '../widgets/vivo.dart';
 import 'pantalla_comic.dart';
 import 'pantalla_guia.dart';
+import 'pantalla_podio.dart';
 
 /// Un refugio en juego. Es la misma pantalla para los 27: todo lo que cambia
 /// viene del catálogo.
@@ -53,16 +57,33 @@ class _PantallaJuegoState extends State<PantallaJuego>
   String? _aviso;
   int _fraseGavilan = 0;
 
-  Partida _nuevaPartida() => Partida(
-    zona: zonaDe(_nivel),
-    refugio: refugioDe(_nivel),
-    heroe: _estado.heroe,
-    reglas: Reglas.para(_estado.modo, pared: _estado.pared),
-    ventaja: _estado.progreso.ventaja,
-    inventario: _estado.progreso.inventario,
-    especiales: _estado.progreso.especiales[Especial.de(_estado.heroe)] ?? 0,
-    azar: widget.azar,
-  );
+  /// Quienes compiten por turnos. Vacía al jugar solo o con la sala sin nadie
+  /// más: ahí no hay podio.
+  late final List<Jugador> _ronda = switch (_estado.sala?.jugadores) {
+    final j? when j.length > 1 => j,
+    _ => const [],
+  };
+  int _indice = 0;
+  int _monedasTurno = 0;
+  final _resultados = <Resultado>[];
+
+  Jugador? get _turno => _ronda.isEmpty ? null : _ronda[_indice];
+
+  /// En la sala todos empiezan igual: sin objetos guardados ni ventajas.
+  Partida _nuevaPartida() {
+    final heroe = _turno?.heroe ?? _estado.heroe;
+    final progreso = _turno == null ? _estado.progreso : const Progreso();
+    return Partida(
+      zona: zonaDe(_nivel),
+      refugio: refugioDe(_nivel),
+      heroe: heroe,
+      reglas: Reglas.para(_estado.modo, pared: _estado.pared),
+      ventaja: progreso.ventaja,
+      inventario: progreso.inventario,
+      especiales: progreso.especiales[Especial.de(heroe)] ?? 0,
+      azar: widget.azar,
+    );
+  }
 
   bool get _puedeVerDeNoche =>
       _partida.refugio.esCueva && _partida.heroe.visionAnimal;
@@ -135,14 +156,17 @@ class _PantallaJuegoState extends State<PantallaJuego>
         Evento.golpe || Evento.perdio => (Efecto.golpe, 2),
         Evento.gano => (Efecto.victoria, 5),
       };
-      if (s.evento == Evento.moneda) _estado.sumarMonedas(1);
+      if (s.evento == Evento.moneda) {
+        _estado.sumarMonedas(1);
+        _monedasTurno++;
+      }
       if (efecto != null) _estado.guia.tocar(efecto);
       vibracion = max(vibracion, pulsos);
     }
     _estado.guia.vibrar(vibracion);
 
     if (_partida.ganada) {
-      _celebrar();
+      _turno == null ? _celebrar() : _terminarTurno();
     } else if (_partida.perdida) {
       _reintentar(sucesos.last.texto);
     } else {
@@ -243,8 +267,14 @@ class _PantallaJuegoState extends State<PantallaJuego>
     const meta =
         'Busca 3 huevos o pollitos y sal por la puerta. Con uno ya se abre.';
     final ventaja = _partida.ventaja;
+    final turno = _turno;
+    final turnos = turno == null
+        ? null
+        : 'Empieza ${turno.nombre}. Jugarán ${_ronda.length} por turnos y al '
+              'final sale el podio.';
     _estado.guia.decir(
-      '${_partida.refugio.nombre}. ${zona.historia} $cuidado $meta',
+      '${_partida.refugio.nombre}. ${zona.historia} $cuidado $meta '
+      '${turnos ?? ''}',
     );
     await _dialogo<void>(
       titulo: _partida.refugio.nombre,
@@ -252,6 +282,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
         _dice(Sprites.gavilan, zona.historia),
         _dice(animal.sprite, cuidado),
         _dice(Sprites.pollito, meta),
+        if (turnos != null) _dice(turno!.heroe.sprite, turnos),
         if (_partida.reglas.pared)
           Text(
             '${zona.region.peligro} avanzará desde abajo. ¡No te demores!',
@@ -309,6 +340,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
           onPressed: () => Navigator.pop(context, 'repetir'),
           child: const Text('Reiniciar'),
         ),
+        ?_botonRendirse(context),
         OutlinedButton(
           onPressed: () => Navigator.pop(context, 'mapa'),
           child: const Text('Ir al mapa'),
@@ -330,6 +362,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
             onPressed: () => Navigator.pop(context, 'repetir'),
             child: const Text('Intentar otra vez'),
           ),
+          ?_botonRendirse(context),
           OutlinedButton(
             onPressed: () => Navigator.pop(context, 'mapa'),
             child: const Text('Ir al mapa'),
@@ -337,6 +370,119 @@ class _PantallaJuegoState extends State<PantallaJuego>
         ],
       ),
     );
+  }
+
+  Widget? _botonRendirse(BuildContext context) => _turno == null
+      ? null
+      : OutlinedButton(
+          onPressed: () => Navigator.pop(context, 'rendirse'),
+          child: const Text('Terminar mi turno'),
+        );
+
+  /// Anota el turno que acaba y pasa el teléfono, o muestra el podio.
+  Future<void> _terminarTurno() async {
+    _enPausa = true;
+    final p = _partida;
+    final jugador = _turno!;
+    final marca = p.ganada ? Marca(tiempo: p.tiempo, puntos: p.puntos) : null;
+    if (marca != null) {
+      await _estado.guardarTurno(
+        _nivel,
+        p.estrellas,
+        p.inventario,
+        p.especial,
+        p.especiales,
+      );
+      await _estado.anotarMarca(_nivel, marca, de: jugador.nombre);
+    }
+    _resultados.add(
+      Resultado(
+        jugador: jugador,
+        marca: marca,
+        tesoros: p.estrellas,
+        objetos: p.objetosRecogidos,
+        monedas: _monedasTurno,
+      ),
+    );
+    if (!mounted) return;
+    if (_indice == _ronda.length - 1) return _mostrarPodio();
+
+    final sigue = _ronda[_indice + 1];
+    final resumen = marca == null
+        ? '${jugador.nombre} no terminó esta vez.'
+        : '${jugador.nombre}: ${marca.puntos} puntos en ${marca.reloj}.';
+    final pasa = 'Pasa el teléfono a ${sigue.nombre}.';
+    _estado.guia.decir(
+      marca == null
+          ? '$resumen $pasa'
+          : '¡Bien hecho, ${jugador.nombre}! ${marca.hablada}. $pasa',
+    );
+    await _dialogo<void>(
+      titulo: 'Turno de ${sigue.nombre}',
+      contenido: [
+        Text(
+          resumen,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 17),
+        ),
+        const SizedBox(height: 40), // Lugar para los gorros.
+        HeroeVestido(sigue.heroe, lado: 96),
+        const SizedBox(height: 12),
+        Text(
+          pasa,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+      ],
+      acciones: (context) => [
+        FilledButton(
+          autofocus: true,
+          onPressed: () => Navigator.pop(context),
+          child: Text('Soy ${sigue.nombre}, ¡empezar!'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() {
+      _indice++;
+      _reiniciarTurno();
+    });
+    _enPausa = false;
+    _estado.guia.decir('¡A buscar, ${sigue.nombre}!');
+  }
+
+  void _reiniciarTurno() {
+    _monedasTurno = 0;
+    _partida = _nuevaPartida();
+    _visionAnimal = false;
+    _aviso = null;
+  }
+
+  Future<void> _mostrarPodio() async {
+    final puestos = clasificar(_resultados);
+    // Se guarda antes de mostrarlo: cerrar la app no pierde el premio.
+    final bonos = puestos.fold(0, (a, p) => a + p.bono);
+    if (bonos > 0) await _estado.sumarMonedas(bonos);
+    if (!mounted) return;
+    final alguien = puestos.first.termino;
+    final esUltimo = _nivel == totalNiveles - 1;
+    if (alguien) _estado.guia.tocar(Efecto.victoria);
+    final opcion = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => PantallaPodio(
+          refugio: _partida.refugio.nombre,
+          puestos: puestos,
+          haySiguiente: alguien && !esUltimo,
+          logros: _estado.recogerLogros(),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (alguien && esUltimo) {
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const PantallaComic()));
+    }
+    _resolver(opcion);
   }
 
   Future<void> _celebrar() async {
@@ -444,13 +590,24 @@ class _PantallaJuegoState extends State<PantallaJuego>
       Navigator.pop(context);
       return;
     }
+    if (opcion == 'rendirse') {
+      _terminarTurno();
+      return;
+    }
     final premio = Ventaja.values.asNameMap()[opcion];
     if (premio != null) _estado.elegirVentaja(premio);
     setState(() {
-      if (opcion != 'repetir') _nivel++;
-      _partida = _nuevaPartida();
-      _visionAnimal = false;
-      _aviso = null;
+      if (opcion == 'repetir') {
+        // Las monedas ya encontradas en el turno se conservan.
+        final monedas = _monedasTurno;
+        _reiniciarTurno();
+        _monedasTurno = monedas;
+        return;
+      }
+      if (opcion != 'otra') _nivel++;
+      _indice = 0;
+      _resultados.clear();
+      _reiniciarTurno();
     });
     if (opcion == 'repetir') {
       _enPausa = false;
@@ -497,7 +654,9 @@ class _PantallaJuegoState extends State<PantallaJuego>
       child: Focus(
         autofocus: true,
         child: PantallaBase(
-          titulo: _partida.refugio.nombre,
+          titulo: _turno == null
+              ? _partida.refugio.nombre
+              : 'Turno de ${_turno!.nombre}',
           anchoMaximo: 960,
           subtitulosFijos: true,
           acciones: [

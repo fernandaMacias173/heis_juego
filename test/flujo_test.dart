@@ -8,6 +8,8 @@ import 'package:heis_juego/juego/catalogo.dart';
 import 'package:heis_juego/modelos/heroe.dart';
 import 'package:heis_juego/modelos/modo_acceso.dart';
 import 'package:heis_juego/modelos/tienda.dart';
+import 'package:heis_juego/pantallas/pantalla_juego.dart';
+import 'package:heis_juego/pantallas/pantalla_podio.dart';
 import 'package:heis_juego/servicios/guia_service.dart';
 import 'package:heis_juego/servicios/sala_service.dart';
 import 'package:heis_juego/servicios/sonido.dart';
@@ -345,6 +347,113 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  for (final (modo, letra, tamano) in [
+    (ModoAcceso.estandar, 1.0, const Size(384, 800)),
+    (ModoAcceso.suave, 2.0, const Size(384, 800)),
+    (ModoAcceso.auditivo, 1.0, const Size(1280, 600)),
+  ]) {
+    testWidgets('sala por turnos y podio (${modo.name} x$letra)', (t) async {
+      final estado = await _abrir(t, letra: letra, tamano: tamano);
+      await estado.elegirModo(modo);
+      await estado.entrar('Ana', '');
+      await estado.crearSala();
+      for (final (n, h) in [
+        ('Luis', Heroe.violeta),
+        ('Eva', Heroe.gallina),
+        ('Leo', Heroe.gatito),
+      ]) {
+        await estado.agregarAmigo(n, h);
+      }
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => const PantallaJuego(nivel: 0),
+            ),
+          );
+      await t.pumpAndSettle();
+      Future<void> tocar(String texto) async {
+        await t.ensureVisible(find.text(texto));
+        await t.pumpAndSettle();
+        await t.tap(find.text(texto));
+        await t.pumpAndSettle();
+      }
+
+      Future<void> ganar(int estrellas, int tiempo, Heroe heroe) async {
+        final p = t.widget<Escena>(find.byType(Escena)).partida;
+        expect(p.heroe, heroe);
+        p
+          ..animal = null
+          ..dondeEspecial = null
+          ..estrellas = estrellas
+          ..tiempo = tiempo
+          ..posicion = Direccion.abajo.desde(p.puerta);
+        p.monedas.clear();
+        p.tesoros.clear();
+        p.objetos.clear();
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await t.pumpAndSettle();
+      }
+
+      await tocar('¡Empezar!');
+      expect(find.text('Turno de Ana'), findsOneWidget);
+      await ganar(1, 30000, Heroe.doki);
+      await tocar('Soy Luis, ¡empezar!');
+      await ganar(3, 50000, Heroe.violeta);
+      await tocar('Soy Eva, ¡empezar!');
+      await ganar(2, 40000, Heroe.gallina);
+      await tocar('Soy Leo, ¡empezar!');
+      await t.tap(find.byTooltip('Pausa'));
+      await t.pumpAndSettle();
+      // Solo el premio del primer rescate; el del podio aún no llega.
+      final antes = estado.progreso.monedas;
+      await tocar('Terminar mi turno');
+      expect(find.text('Podio de la sala'), findsOneWidget);
+      expect(estado.progreso.monedas, antes + 3 + 2);
+      final puestos = t
+          .widget<PantallaPodio>(find.byType(PantallaPodio))
+          .puestos;
+      expect(
+        [for (final p in puestos) (p.resultado.jugador.nombre, p.bono)],
+        [('Luis', 3), ('Eva', 2), ('Ana', 0), ('Leo', 0)],
+      );
+      expect(estado.records.de('Luis', 0)!.tiempo, 50000);
+      await t.scrollUntilVisible(
+        find.text('No terminó esta vez'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tocar('Siguiente refugio');
+      await tocar('¡Empezar!');
+      expect(find.text('Turno de Ana'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('se agrega un amigo desde la sala', (t) async {
+    final estado = await _abrir(t);
+    Future<void> tocar(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tocar(find.text('Estándar'));
+    await tocar(find.text('Jugar como invitado'));
+    await tocar(find.text('Sala con amigos'));
+    await tocar(find.text('Crear sala'));
+    await tocar(find.text('Agregar amigo'));
+    await tocar(find.text('Agregar'));
+    expect(find.text('Escribe su apodo.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Luis');
+    await tocar(find.widgetWithText(ChoiceChip, 'Gatito Negro'));
+    await tocar(find.text('Agregar'));
+    expect(estado.sala!.jugadores.last.heroe, Heroe.gatito);
+    await tocar(find.byTooltip('Quitar a Luis'));
+    expect(estado.sala!.jugadores, hasLength(1));
+  });
 
   testWidgets('el ingreso valida el correo', (t) async {
     await _abrir(t);

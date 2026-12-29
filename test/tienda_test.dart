@@ -4,6 +4,7 @@ import 'package:heis_juego/estado/app_estado.dart';
 import 'package:heis_juego/estado/progreso.dart';
 import 'package:heis_juego/estado/records.dart';
 import 'package:heis_juego/modelos/heroe.dart';
+import 'package:heis_juego/modelos/mundo.dart';
 import 'package:heis_juego/modelos/tienda.dart';
 import 'package:heis_juego/servicios/guia_service.dart';
 import 'package:heis_juego/servicios/sala_service.dart';
@@ -93,6 +94,48 @@ void main() {
     }
     expect(Vista.frente.girar(-1), Vista.izquierda);
   });
+
+  test('el turno suma lo que sobró y no gasta la ventaja guardada', () async {
+    final e = await _abrir();
+    await e.guardarResultado(0, 1, {Objeto.aji: 2}, {Especial.pluma: 1});
+    await e.elegirVentaja(Ventaja.energia);
+    await e.guardarTurno(0, 3, {Objeto.aji: 1}, Especial.pluma, 1);
+    expect(e.progreso.inventario[Objeto.aji], 3);
+    expect(e.progreso.especiales[Especial.pluma], 2);
+    expect(e.progreso.ventaja, Ventaja.energia);
+    expect(e.progreso.estrellasDe(0), 3);
+  });
+
+  test(
+    'amigos en la sala: apodos únicos, máximo 4 y se van con ella',
+    () async {
+      final e = await _abrir();
+      await e.entrar('Ana', '');
+      await e.crearSala();
+      await e.agregarAmigo(' Luis ', Heroe.violeta);
+      for (final malo in ['luis', 'ANA', ' ']) {
+        await expectLater(
+          e.agregarAmigo(malo, Heroe.doki),
+          throwsA(isA<SalaException>()),
+        );
+      }
+      await e.agregarAmigo('Eva', Heroe.gatito);
+      await e.agregarAmigo('Leo', Heroe.gallina);
+      await expectLater(
+        e.agregarAmigo('Sol', Heroe.doki),
+        throwsA(isA<SalaException>()),
+      );
+      await e.quitarAmigo(e.sala!.jugadores.last.id);
+      await pumpEventQueue();
+      expect(
+        [for (final j in e.sala!.jugadores) j.nombre],
+        ['Ana', 'Luis', 'Eva'],
+      );
+      final codigo = e.sala!.codigo;
+      await e.salirDeSala();
+      await expectLater(e.unirseASala(codigo), throwsA(isA<SalaException>()));
+    },
+  );
 
   test('un regalo al día y cada logro se premia una vez', () async {
     final e = await _abrir();

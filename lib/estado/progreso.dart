@@ -106,12 +106,17 @@ class Progreso {
   );
 
   /// Registra una victoria; la ventaja usada se consume.
-  Progreso conResultado(int nivel, int logradas, Map<Objeto, int> objetos) {
+  Progreso conResultado(
+    int nivel,
+    int logradas,
+    Map<Objeto, int> objetos, {
+    bool gastaVentaja = true,
+  }) {
     final mejor = estrellasDe(nivel) > logradas ? estrellasDe(nivel) : logradas;
     return con(
       estrellas: {...estrellas, nivel: mejor},
       inventario: {...objetos},
-      gastaVentaja: true,
+      gastaVentaja: gastaVentaja,
     );
   }
 

@@ -129,8 +129,9 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
                     child: Text(
-                      'Versión de prueba: por ahora las salas existen solo en '
-                      'este dispositivo.',
+                      'Por ahora las salas existen solo en este dispositivo: '
+                      'agrega a tus amigos y jueguen por turnos pasándose el '
+                      'teléfono. Al final de cada refugio hay podio.',
                     ),
                   ),
                 Padding(
@@ -224,9 +225,21 @@ class _DetalleSala extends StatelessWidget {
 
   final Sala sala;
 
+  Future<void> _agregar(BuildContext context) async {
+    final estado = AppScope.leer(context);
+    final nombre = await showDialog<String>(
+      context: context,
+      builder: (_) => _DialogoAmigo(estado),
+    );
+    if (nombre == null || !context.mounted) return;
+    estado.guia.vibrar(2);
+    avisar(context, '$nombre ya está en la sala.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
+    final estado = AppScope.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -248,12 +261,27 @@ class _DetalleSala extends StatelessWidget {
               leading: PixelSprite(sala.jugadores[i].heroe.sprite, lado: 40),
               title: Text(sala.jugadores[i].nombre),
               subtitle: Text(sala.jugadores[i].heroe.nombre),
+              trailing: estado.esAmigo(sala.jugadores[i].id)
+                  ? IconButton(
+                      tooltip: 'Quitar a ${sala.jugadores[i].nombre}',
+                      onPressed: () => estado.quitarAmigo(sala.jugadores[i].id),
+                      icon: const Icon(Icons.close),
+                    )
+                  : null,
             )
           else
             const ListTile(
               leading: Icon(Icons.person_add_alt, size: 40),
               title: Text('Puesto libre'),
             ),
+        if (!sala.llena) ...[
+          FilledButton.icon(
+            onPressed: () => _agregar(context),
+            icon: const Icon(Icons.group_add),
+            label: const Text('Agregar amigo'),
+          ),
+          const SizedBox(height: 10),
+        ],
         OutlinedButton(
           onPressed: AppScope.of(context).salirDeSala,
           child: const Text('Salir de la sala'),
@@ -261,4 +289,82 @@ class _DetalleSala extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Apodo y personaje de quien jugará por turnos en este dispositivo.
+class _DialogoAmigo extends StatefulWidget {
+  const _DialogoAmigo(this.estado);
+
+  final AppEstado estado;
+
+  @override
+  State<_DialogoAmigo> createState() => _DialogoAmigoState();
+}
+
+class _DialogoAmigoState extends State<_DialogoAmigo> {
+  final _apodo = TextEditingController();
+  Heroe _heroe = Heroe.violeta;
+  String? _error;
+
+  @override
+  void dispose() {
+    _apodo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _aceptar() async {
+    try {
+      await widget.estado.agregarAmigo(_apodo.text, _heroe);
+      if (mounted) Navigator.pop(context, _apodo.text.trim());
+    } on SalaException catch (e) {
+      widget.estado.guia.vibrar(3);
+      widget.estado.guia.decir(e.mensaje);
+      if (mounted) setState(() => _error = e.mensaje);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Agregar amigo'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _apodo,
+          autofocus: true,
+          maxLength: largoNombre,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            labelText: 'Su apodo',
+            errorText: _error,
+            errorMaxLines: 3,
+          ),
+          onSubmitted: (_) => _aceptar(),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final h in Heroe.values)
+              ChoiceChip(
+                avatar: PixelSprite(h.sprite, lado: 24),
+                label: Text(widget.estado.progreso.nombreDe(h)),
+                selected: _heroe == h,
+                onSelected: (_) => setState(() => _heroe = h),
+              ),
+          ],
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(onPressed: _aceptar, child: const Text('Agregar')),
+    ],
+  );
 }

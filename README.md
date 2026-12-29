@@ -43,6 +43,10 @@ especial del héroe. P: pausa. D: dónde estoy.
 
 ## Multijugador
 
+En la sala se juega por turnos en un mismo dispositivo: se agregan hasta 3
+amigos, todos empiezan sin objetos guardados y al final de cada refugio sale el
+podio. El orden y los premios están en `modelos/podio.dart`.
+
 `SalaLocalService` guarda las salas en memoria, solo en un dispositivo. Para
 jugar en línea hay que implementar `SalaService`, cambiarlo en `main.dart` y
-sincronizar también las posiciones en el tablero.
+sincronizar también los resultados de cada turno.

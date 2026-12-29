@@ -93,6 +93,28 @@ class AppEstado extends ChangeNotifier {
         .con(especiales: {...progreso.especiales, ...especiales}),
   );
 
+  /// Victoria en un turno de la sala: todos empiezan sin objetos ni ventajas,
+  /// así que lo que sobró se suma a la mochila.
+  Future<void> guardarTurno(
+    int nivel,
+    int estrellas,
+    Map<Objeto, int> objetos,
+    Especial especial,
+    int especiales,
+  ) => _guardar(
+    progreso
+        .conResultado(nivel, estrellas, {
+          for (final o in Objeto.values)
+            o: (progreso.inventario[o] ?? 0) + (objetos[o] ?? 0),
+        }, gastaVentaja: false)
+        .con(
+          especiales: {
+            ...progreso.especiales,
+            especial: (progreso.especiales[especial] ?? 0) + especiales,
+          },
+        ),
+  );
+
   // --- Monedas y tienda ----------------------------------------------------
 
   /// Las monedas se guardan al encontrarlas, aunque luego se pierda el nivel.
@@ -155,10 +177,11 @@ class AppEstado extends ChangeNotifier {
     return nuevos;
   }
 
-  /// Anota la marca del perfil actual y dice qué mejoró.
-  Future<Mejora> anotarMarca(int nivel, Marca marca) async {
-    final mejora = records.comparar(perfil, nivel, marca);
-    records = records.con(perfil, nivel, marca);
+  /// Anota la marca del perfil actual, o la de [de], y dice qué mejoró.
+  Future<Mejora> anotarMarca(int nivel, Marca marca, {String? de}) async {
+    final quien = de ?? perfil;
+    final mejora = records.comparar(quien, nivel, marca);
+    records = records.con(quien, nivel, marca);
     notifyListeners();
     final datos = await SharedPreferences.getInstance();
     await datos.setString('records', records.aTexto());
@@ -231,13 +254,48 @@ class AppEstado extends ChangeNotifier {
   Future<void> unirseASala(String codigo) async =>
       _entrarASala(await salas.unirse(codigo, _yo));
 
+  /// Amigos que juegan por turnos en este mismo dispositivo.
+  final _amigos = <String>{};
+
+  bool esAmigo(String id) => _amigos.contains(id);
+
+  /// Suma a la sala a alguien que jugará por turnos en este dispositivo.
+  Future<void> agregarAmigo(String nuevo, Heroe suHeroe) async {
+    final actual = sala;
+    if (actual == null) return;
+    final nombre = nuevo.trim();
+    if (nombre.isEmpty) throw const SalaException('Escribe su apodo.');
+    if (actual.jugadores.any(
+      (j) => j.nombre.toLowerCase() == nombre.toLowerCase(),
+    )) {
+      throw const SalaException('Ese apodo ya está en la sala. Prueba otro.');
+    }
+    final amigo = Jugador(
+      id: 'amigo${Random().nextInt(1 << 31)}',
+      nombre: nombre,
+      heroe: suHeroe,
+    );
+    sala = await salas.unirse(actual.codigo, amigo);
+    _amigos.add(amigo.id);
+    notifyListeners();
+  }
+
+  Future<void> quitarAmigo(String id) async {
+    final actual = sala;
+    if (actual == null || !_amigos.remove(id)) return;
+    await salas.salir(actual.codigo, id);
+  }
+
   Future<void> salirDeSala() async {
     final actual = sala;
     if (actual == null) return;
     sala = null;
     notifyListeners();
     await _escucha?.cancel();
-    await salas.salir(actual.codigo, _idJugador);
+    for (final id in [..._amigos, _idJugador]) {
+      await salas.salir(actual.codigo, id);
+    }
+    _amigos.clear();
   }
 
   void _entrarASala(Sala nueva) {
