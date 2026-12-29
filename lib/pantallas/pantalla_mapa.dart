@@ -14,6 +14,7 @@ import '../widgets/tocable.dart';
 import '../widgets/vivo.dart';
 import 'pantalla_comic.dart';
 import 'pantalla_guia.dart';
+import 'pantalla_inventario.dart';
 import 'pantalla_juego.dart';
 import 'pantalla_records.dart';
 import 'pantalla_tienda.dart';
@@ -198,6 +199,12 @@ class _PantallaMapaState extends State<PantallaMapa> {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 10),
+        _botonExtra(
+          Icons.backpack,
+          'Inventario',
+          (_) => const PantallaInventario(),
         ),
         const SizedBox(height: 10),
         Row(

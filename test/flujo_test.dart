@@ -12,7 +12,9 @@ import 'package:heis_juego/servicios/guia_service.dart';
 import 'package:heis_juego/servicios/sala_service.dart';
 import 'package:heis_juego/servicios/sonido.dart';
 import 'package:heis_juego/widgets/escena.dart';
+import 'package:heis_juego/widgets/heroe_vestido.dart';
 import 'package:heis_juego/widgets/tarjeta_opcion.dart';
+import 'package:heis_juego/widgets/tocable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -227,7 +229,8 @@ void main() {
     testWidgets('tienda, regalo y cómic final (x$letra, $tamano)', (t) async {
       final estado = await _abrir(t, letra: letra, tamano: tamano);
       Future<void> tocar(Finder f) async {
-        await t.ensureVisible(f);
+        // Lo que ya se puede tocar no se desplaza: movería las pestañas.
+        if (f.hitTestable().evaluate().isEmpty) await t.ensureVisible(f);
         await t.pumpAndSettle();
         await t.tap(f);
         await t.pumpAndSettle();
@@ -250,8 +253,68 @@ void main() {
       expect(find.text('«${frasesGavilan.first}»'), findsOneWidget);
 
       await tocar(find.text('Tienda'));
+      // Probar no cobra ni guarda nada.
+      Set<Prenda>? vestido() =>
+          t.widget<HeroeVestido>(find.byType(HeroeVestido)).ropa;
+      final monedas = estado.progreso.monedas;
+      await tocar(find.text('Moño rosado'));
+      expect(vestido(), {Prenda.lazo});
+      await tocar(find.text('Quitar vista previa'));
+      expect(vestido(), isNull);
+      expect(find.text('Comprar'), findsNothing);
+      await tocar(find.text('Moño rosado'));
+      await tocar(find.text('Comprar'));
+      await tocar(find.text('Ahora no'));
+      expect(estado.progreso.monedas, monedas);
+      expect(estado.progreso.ropa, isEmpty);
+      await tocar(find.text('Comprar'));
+      await tocar(find.text('Sí, comprar'));
+      expect(estado.progreso.monedas, monedas - Prenda.lazo.precio);
+      expect(estado.progreso.ropaDe(Heroe.doki), {Prenda.lazo});
+      expect(find.text('Quitar vista previa'), findsNothing);
+
+      // Tocar la prenda que tapaba la prueba la muestra, no la quita.
+      Future<void> enLista(String texto, double paso) async {
+        await t.scrollUntilVisible(
+          find.textContaining(texto).hitTestable(),
+          paso,
+          scrollable: find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .last,
+        );
+        await tocar(find.textContaining(texto).hitTestable());
+      }
+
+      await enLista('Gorrito de lana', 60);
+      expect(vestido(), {Prenda.chullo});
+      expect(t.getSize(find.byType(ListView).last).height, greaterThan(150));
+      await enLista('Moño rosado', -60);
+      expect(vestido(), isNull);
+      expect(estado.progreso.ropaDe(Heroe.doki), {Prenda.lazo});
+
+      // Inventario: girar, saludar, quitar y poner, y ver la mochila.
+      await tocar(find.text('Inventario'));
+      Vista? vista() => t.widget<HeroeVestido>(find.byType(HeroeVestido)).vista;
+      expect(vista(), Vista.frente);
+      await tocar(find.byTooltip('Girar a la derecha'));
+      expect(vista(), Vista.derecha);
+      await t.drag(find.byType(HeroeVestido), const Offset(-70, 0));
+      await t.pumpAndSettle();
+      expect(vista(), Vista.frente);
+      await t.tap(find.byType(HeroeVestido));
+      await t.pump();
+      expect(find.text(Heroe.doki.frases.first), findsOneWidget);
+      await t.pump(const Duration(seconds: 3));
+      expect(find.byType(Globito), findsNothing);
+      await tocar(find.text('Moño rosado'));
+      expect(estado.progreso.ropaDe(Heroe.doki), isEmpty);
       await tocar(find.text('Moño rosado'));
       expect(estado.progreso.ropaDe(Heroe.doki), {Prenda.lazo});
+      await tocar(find.widgetWithText(Tab, 'Mochila'));
+      await enLista('Plumita', 300);
+      await tocar(find.widgetWithText(TextButton, 'Tienda'));
       await tocar(find.widgetWithText(Tab, 'Poderes'));
       await tocar(find.textContaining('Huesito'));
       expect(estado.progreso.especiales[Especial.huesito], 1);

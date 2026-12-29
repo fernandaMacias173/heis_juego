@@ -190,6 +190,212 @@ def gatito():
     return c.img
 
 
+# --- Otras vistas de los héroes, para girarlos en la tienda y el inventario.
+#     El lado izquierdo es el derecho en espejo, así que no se dibuja. ------
+
+def doki_lado():
+    c = Lienzo()
+    base, claro, sombra, crema = "#A8683F", "#C98A5C", "#6D4A3A", "#EAD3BC"
+    c.poli([(13, 40), (5, 33), (2, 23), (6, 21), (10, 29), (18, 34)], base)
+    c.px(claro, (5, 24), (5, 25), (6, 26), (6, 27))
+    c.ovalo(9, 25, 32, 45, base)
+    c.ovalo(22, 27, 33, 42, crema)
+    c.caja(27, 36, 32, 45, claro)
+    c.ovalo(9, 33, 22, 45, claro)
+    c.caja(14, 43, 24, 45, claro)
+    c.px(sombra, (22, 45), (24, 45), (29, 45), (31, 45))
+    # Cabeza, hocico largo y oreja caída
+    c.ovalo(12, 5, 35, 28, base)
+    c.ovalo(17, 6, 31, 14, claro)
+    c.poli([(28, 15), (42, 17), (43, 23), (38, 27), (26, 27)], crema)
+    c.poli([(30, 13), (43, 16), (43, 20), (31, 20)], "#6D5A53")
+    c.caja(41, 15, 44, 18, "#1B1420")
+    c.px("#FFFFFF", (42, 15))
+    c.caja(32, 23, 41, 23, "#4A3034")
+    c.poli([(15, 8), (23, 8), (24, 19), (20, 26), (14, 23)], sombra)
+    c.ojo(28, 11)
+    c.poli([(15, 28), (33, 28), (33, 32), (16, 32)], "#2468C8")
+    c.poli([(24, 32), (34, 32), (31, 39)], "#2468C8")
+    c.px("#9CC9FF", (18, 30), (23, 30), (28, 30), (31, 34))
+    c.caja(34, 24, 38, 29, "#C49BE0")
+    c.px("#5B3A78", (35, 26), (37, 25), (37, 28))
+    c.contorno("#2E1B18")
+    return c.img
+
+
+def doki_espalda():
+    c = Lienzo()
+    base, claro, sombra = "#A8683F", "#C98A5C", "#6D4A3A"
+    c.ovalo(12, 27, 36, 45, base)
+    c.caja(13, 41, 19, 45, claro)
+    c.caja(29, 41, 35, 45, claro)
+    c.ovalo(10, 5, 38, 30, base)
+    c.ovalo(15, 6, 33, 15, claro)
+    c.poli([(12, 7), (6, 11), (5, 22), (9, 25), (13, 18)], sombra)
+    c.poli([(36, 7), (42, 11), (43, 22), (39, 25), (35, 18)], sombra)
+    # Pañoleta anudada atrás
+    c.poli([(12, 28), (36, 28), (35, 32), (13, 32)], "#2468C8")
+    c.poli([(23, 31), (17, 36), (21, 37), (25, 33)], "#2468C8")
+    c.poli([(25, 31), (31, 36), (27, 37), (23, 33)], "#2468C8")
+    c.caja(22, 29, 26, 33, "#9CC9FF")
+    # Cola levantada
+    c.poli([(22, 45), (21, 39), (26, 34), (29, 36), (26, 40), (27, 45)],
+           sombra)
+    c.contorno("#2E1B18")
+    return c.img
+
+
+def violeta_frente():
+    c = Lienzo()
+    verde, claro, sombra = "#6E9A5E", "#9CC784", "#44634F"
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        # Hojas de la mochila asomadas a cada lado
+        c.poli(f([(13, 20), (5, 17), (5, 26), (12, 30)]), "#2F8F3E")
+        c.poli(f([(12, 22), (7, 19), (8, 25), (12, 27)]), "#63C558")
+        c.poli(f([(18, 41), (19, 41), (19, 45), (18, 45)]), "#D9BBB1")
+        c.poli(f([(16, 45), (21, 45), (21, 45), (16, 45)]), "#D9BBB1")
+    c.ovalo(11, 18, 36, 42, verde)
+    c.ovalo(16, 22, 31, 41, claro)
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.poli(f([(13, 23), (17, 25), (16, 36), (12, 38), (9, 32)]), sombra)
+        c.poli(f([(9, 31), (16, 31), (16, 34), (10, 34)]), "#F0CF55")
+        c.poli(f([(11, 35), (16, 35), (13, 39)]), "#2C8E9E")
+        c.d.line(f([(18, 24), (18, 31)]), fill="#1F6A2D")
+    c.ovalo(12, 4, 35, 25, verde)
+    c.ovalo(14, 4, 33, 14, "#A0CAC3")
+    c.ovalo(14, 15, 33, 24, claro)
+    c.caja(14, 10, 19, 15, "#FFFFFF")
+    c.caja(28, 10, 33, 15, "#FFFFFF")
+    c.ojo(16, 11)
+    c.ojo(29, 11)
+    c.poli([(20, 13), (27, 13), (27, 18), (24, 22), (23, 22), (20, 18)],
+           "#E8C2B4")
+    c.px("#A87968", (22, 15), (25, 15), (23, 20), (24, 20), (23, 21),
+         (24, 21))
+    c.contorno("#1E3324")
+    return c.img
+
+
+def violeta_espalda():
+    c = Lienzo()
+    verde, claro, sombra = "#6E9A5E", "#9CC784", "#44634F"
+    c.poli([(18, 36), (29, 36), (26, 46), (21, 46)], sombra)
+    c.ovalo(11, 18, 36, 42, verde)
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.poli(f([(14, 21), (22, 24), (21, 38), (15, 40), (9, 32)]), sombra)
+        c.poli(f([(9, 32), (21, 34), (20, 37), (11, 36)]), "#F0CF55")
+        c.poli(f([(12, 37), (20, 38), (15, 41)]), "#2C8E9E")
+    c.ovalo(12, 4, 35, 25, verde)
+    c.ovalo(15, 4, 32, 12, "#A0CAC3")
+    c.ovalo(17, 14, 30, 23, claro)
+    # Mochila de hojas completa
+    c.poli([(23, 19), (31, 24), (32, 33), (24, 38), (23, 38), (15, 33),
+            (16, 24)], "#2F8F3E")
+    c.poli([(23, 21), (17, 25), (17, 31), (23, 28)], "#63C558")
+    c.poli([(24, 26), (30, 25), (30, 32), (24, 35)], "#63C558")
+    c.d.line([(23, 21), (23, 36)], fill="#1F6A2D")
+    c.contorno("#1E3324")
+    return c.img
+
+
+def gallina_frente():
+    c = Lienzo()
+    blanco, sombra, rojo = "#FFF6E3", "#E3C9A0", "#D8322F"
+    for x in (18, 28):
+        c.caja(x, 41, x + 1, 45, "#E8912D")
+        c.caja(x - 2, 45, x + 3, 45, "#E8912D")
+    c.poli([(12, 27), (6, 16), (13, 18), (24, 24), (34, 18), (41, 16),
+            (35, 27)], sombra)
+    c.ovalo(8, 21, 39, 43, blanco)
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.poli(f([(10, 26), (15, 27), (15, 36), (11, 39), (7, 33)]), sombra)
+    c.ovalo(19, 1, 28, 11, rojo)
+    c.ovalo(16, 4, 23, 12, rojo)
+    c.ovalo(24, 4, 31, 12, rojo)
+    c.poli([(16, 16), (31, 16), (34, 30), (13, 30)], blanco)
+    c.ovalo(14, 7, 33, 24, blanco)
+    c.ojo(17, 12)
+    c.ojo(28, 12)
+    c.px("#8A5A2B", (16, 10), (17, 10), (18, 10), (19, 11),
+         (31, 10), (30, 10), (29, 10), (28, 11))
+    c.px("#F6A48C", (16, 18), (17, 18), (30, 18), (31, 18))
+    c.ovalo(20, 19, 23, 25, rojo)
+    c.ovalo(24, 19, 27, 25, rojo)
+    c.poli([(20, 15), (27, 15), (24, 20), (23, 20)], "#F2A93B")
+    c.contorno("#4A2B1B")
+    return c.img
+
+
+def gallina_espalda():
+    c = Lienzo()
+    blanco, sombra, rojo = "#FFF6E3", "#E3C9A0", "#D8322F"
+    for x in (18, 28):
+        c.caja(x, 41, x + 1, 45, "#E8912D")
+        c.caja(x - 2, 45, x + 3, 45, "#E8912D")
+    c.ovalo(19, 1, 28, 11, rojo)
+    c.ovalo(17, 4, 30, 12, rojo)
+    c.ovalo(8, 21, 39, 43, blanco)
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.poli(f([(10, 26), (16, 27), (16, 36), (11, 39), (7, 33)]), sombra)
+    c.poli([(16, 16), (31, 16), (34, 30), (13, 30)], blanco)
+    c.ovalo(14, 7, 33, 24, blanco)
+    # Abanico de plumas de la cola
+    c.poli([(20, 41), (12, 31), (15, 28), (19, 30), (19, 25), (24, 23),
+            (28, 25), (28, 30), (32, 28), (35, 31), (27, 41)], sombra)
+    c.poli([(22, 38), (17, 32), (22, 33), (24, 26), (25, 33), (30, 32),
+            (25, 38)], blanco)
+    c.contorno("#4A2B1B")
+    return c.img
+
+
+def gatito_lado():
+    c = Lienzo()
+    negro, brillo = "#1C1826", "#3A3350"
+    c.poli([(15, 44), (6, 40), (2, 31), (4, 21), (9, 18), (10, 22), (7, 27),
+            (9, 35), (17, 38)], negro)
+    c.ovalo(10, 24, 32, 45, negro)
+    c.ovalo(12, 32, 23, 44, brillo)
+    c.caja(15, 43, 24, 45, negro)
+    c.caja(27, 34, 32, 45, negro)
+    c.px("#8E82B8", (22, 45), (24, 45), (29, 45), (31, 45))
+    c.poli([(14, 14), (15, 1), (25, 8)], negro)
+    c.poli([(16, 10), (17, 5), (21, 8)], "#8A5A86")
+    c.poli([(27, 8), (33, 2), (35, 13)], negro)
+    c.ovalo(12, 7, 38, 29, negro)
+    c.ovalo(17, 8, 30, 13, brillo)
+    c.ovalo(33, 18, 41, 26, negro)
+    c.ovalo(28, 13, 35, 21, "#FFD93B")
+    c.caja(32, 14, 33, 20, "#1C1826")
+    c.px("#FFFFFF", (30, 15), (30, 16))
+    c.px("#F29CB0", (40, 20), (41, 20), (41, 21))
+    c.px("#B9AEDC", (39, 24), (38, 25), (37, 25), (36, 24),
+         (32, 23), (31, 23), (30, 23), (32, 25), (31, 26))
+    c.contorno("#8E82B8")
+    return c.img
+
+
+def gatito_espalda():
+    c = Lienzo()
+    negro, brillo = "#1C1826", "#3A3350"
+    c.ovalo(12, 25, 36, 45, negro)
+    c.poli([(10, 16), (10, 2), (21, 9)], negro)
+    c.poli([(38, 16), (38, 2), (27, 9)], negro)
+    c.ovalo(9, 7, 39, 30, negro)
+    c.ovalo(16, 8, 32, 14, brillo)
+    # Cola en S sobre la espalda
+    c.d.line([(24, 45), (19, 41), (21, 36), (28, 34), (29, 29)],
+             fill="#8E82B8", width=5)
+    c.d.line([(24, 45), (19, 41), (21, 36), (28, 34), (29, 29)],
+             fill=brillo, width=3)
+    c.contorno("#8E82B8")
+    return c.img
+
+
 def gavilan():
     """Gavilán Gris: coleccionista despistado, con un ojo más grande."""
     c = Lienzo()
@@ -658,7 +864,10 @@ def main():
                     serpiente, murcielago, cangrejo, zorro, condor, conejo,
                     mono, tucan, jaguar, pescado, aji, mora,
                     pluma, huesito, cascaron, garrita, moneda, chullo,
-                    sombrero, corona, lazo, bufanda, panuelo, collar):
+                    sombrero, corona, lazo, bufanda, panuelo, collar,
+                    doki_lado, doki_espalda, violeta_frente, violeta_espalda,
+                    gallina_frente, gallina_espalda, gatito_lado,
+                    gatito_espalda):
         ruta = SALIDA / f"{dibujar.__name__}.png"
         dibujar().save(ruta, optimize=True)
         print("OK", ruta.name)

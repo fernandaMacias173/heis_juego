@@ -63,9 +63,28 @@ enum Prenda {
 
   String get sprite => '$_carpeta/$name.png';
 
+  /// Por detrás no se ven las puntas que cuelgan adelante: solo esta parte
+  /// del dibujo, de arriba hacia abajo.
+  double get altoPorDetras => switch (this) {
+    bufanda => 21 / 48,
+    panuelo => 17 / 48,
+    _ => 1,
+  };
+
   /// Dónde va sobre el sprite de 48x48 de [heroe]: izquierda, arriba y lado.
-  (double, double, double) lugar(Heroe heroe) {
+  /// La vista izquierda es la derecha en espejo.
+  (double, double, double) lugar(Heroe heroe, [Vista? vista]) {
+    final v = vista ?? heroe.vistaNatural;
+    final deLado = v == Vista.derecha || v == Vista.izquierda;
     final (x, y, escala) = switch ((heroe, enCabeza)) {
+      (Heroe.doki, true) when deLado => (22.0, 9.0, .9),
+      (Heroe.doki, false) when deLado => (25.0, 28.0, .75),
+      (Heroe.gatito, true) when deLado => (24.0, 10.0, .68),
+      (Heroe.gatito, false) when deLado => (24.0, 28.0, .75),
+      (Heroe.violeta, true) when !deLado => (24.0, 5.0, .85),
+      (Heroe.violeta, false) when !deLado => (24.0, 23.0, .8),
+      (Heroe.gallina, true) when !deLado => (24.0, 6.0, .85),
+      (Heroe.gallina, false) when !deLado => (24.0, 24.0, .7),
       (Heroe.doki, true) => (24.0, 9.0, 1.0),
       (Heroe.doki, false) => (24.0, 28.0, 1.0),
       (Heroe.violeta, true) => (28.0, 8.0, .75),

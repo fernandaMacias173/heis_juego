@@ -68,6 +68,14 @@ flutter:
     - assets/images/personajes/violeta.png
     - assets/images/personajes/gallina.png
     - assets/images/personajes/gatito.png
+    - assets/images/personajes/doki_lado.png
+    - assets/images/personajes/doki_espalda.png
+    - assets/images/personajes/violeta_frente.png
+    - assets/images/personajes/violeta_espalda.png
+    - assets/images/personajes/gallina_frente.png
+    - assets/images/personajes/gallina_espalda.png
+    - assets/images/personajes/gatito_lado.png
+    - assets/images/personajes/gatito_espalda.png
     - assets/images/personajes/gavilan.png
     - assets/images/personajes/pollito.png
     - assets/images/personajes/huevo.png

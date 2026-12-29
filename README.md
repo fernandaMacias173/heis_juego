@@ -33,7 +33,8 @@ Para cambiar un nivel, edita su mapa en `catalogo.dart` y ejecuta
 `flutter test test/catalogo_test.dart`: comprueba que se pueda completar.
 La debilidad de cada animal está en `modelos/mundo.dart`; la guía se actualiza
 sola. Los precios, la ropa y los objetos especiales están en
-`modelos/tienda.dart`. La dificultad de cada modo está en `Reglas.para`, en `partida.dart`.
+`modelos/tienda.dart`; ahí también se ajusta dónde va cada prenda según la vista
+(frente, lado o espalda). La dificultad de cada modo está en `Reglas.para`, en `partida.dart`.
 
 ## Teclado en Chrome
 

@@ -16,6 +16,20 @@ const frasesGavilan = [
   'Juro que esa piedrita dijo «pío».',
 ];
 
+/// Lados desde los que se puede ver a un héroe, en el orden en que gira.
+enum Vista {
+  frente('de frente'),
+  derecha('de lado, mirando a la derecha'),
+  espalda('de espaldas'),
+  izquierda('de lado, mirando a la izquierda');
+
+  const Vista(this.nombre);
+
+  final String nombre;
+
+  Vista girar(int pasos) => values[(index + pasos) % values.length];
+}
+
 enum Heroe {
   doki(
     nombre: 'Doki',
@@ -79,5 +93,27 @@ enum Heroe {
     gatito => '¡Miau!',
   };
 
+  /// Lo que cuenta cuando lo tocan en la tienda o el inventario.
+  List<String> get frases => switch (this) {
+    doki => ['¡Guau! ¡Hola!', '¿Eso huele a huesito?', '¡Rasca aquí!'],
+    violeta => ['¡Prrr! ¡Hola!', '¿Tienes manzana?', '¡Mira mis alas!'],
+    gallina => ['¡Cocó! ¡Hola!', '¿Y mis pollitos?', '¡Soy valiente!'],
+    gatito => ['¡Miau! ¡Hola!', 'Yo no rompí nada.', '¡Prrr, prrr!'],
+  };
+
+  /// Sprite del juego: Doki y Gatito están de frente; las aves, de lado.
   String get sprite => '$_carpeta/$name.png';
+
+  Vista get vistaNatural => switch (this) {
+    doki || gatito => Vista.frente,
+    violeta || gallina => Vista.derecha,
+  };
+
+  /// La izquierda usa el dibujo de la derecha, que se pinta en espejo.
+  String spriteDe(Vista vista) {
+    final lado = vista == Vista.izquierda ? Vista.derecha : vista;
+    if (lado == vistaNatural) return sprite;
+    final sufijo = lado == Vista.derecha ? 'lado' : lado.name;
+    return '$_carpeta/${name}_$sufijo.png';
+  }
 }

@@ -117,17 +117,22 @@ class Progreso {
 
   Progreso conVentaja(Ventaja nueva) => con(ventaja: nueva);
 
+  /// Cómo se vería [heroe] con [prenda] puesta, sin comprarla ni guardarla.
+  Set<Prenda> probando(Heroe heroe, Prenda prenda) => {
+    for (final p in ropaDe(heroe))
+      if (p.enCabeza != prenda.enCabeza) p,
+    prenda,
+  };
+
   /// Pone o quita una prenda; reemplaza la que ocupaba el mismo lugar.
   Progreso conPrenda(Heroe heroe, Prenda prenda) {
     final actual = ropaDe(heroe);
     return con(
       puesta: {
         ...puesta,
-        heroe: {
-          for (final p in actual)
-            if (p.enCabeza != prenda.enCabeza) p,
-          if (!actual.contains(prenda)) prenda,
-        },
+        heroe: actual.contains(prenda)
+            ? actual.difference({prenda})
+            : probando(heroe, prenda),
       },
     );
   }

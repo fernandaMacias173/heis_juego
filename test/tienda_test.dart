@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:heis_juego/estado/app_estado.dart';
 import 'package:heis_juego/estado/progreso.dart';
@@ -68,6 +69,29 @@ void main() {
     expect(e.progreso.especiales[Especial.pluma], 1);
     expect(e.apodo, 'Anita');
     expect(e.records.de('Anita', 1)!.puntos, 50);
+  });
+
+  test('probar reemplaza solo la prenda del mismo lugar', () async {
+    final e = await _abrir();
+    await e.sumarMonedas(30);
+    e
+      ..comprarPrenda(Prenda.lazo)
+      ..comprarPrenda(Prenda.bufanda);
+    expect(e.progreso.probando(Heroe.doki, Prenda.corona), {
+      Prenda.bufanda,
+      Prenda.corona,
+    });
+    expect(e.progreso.ropaDe(Heroe.doki), {Prenda.lazo, Prenda.bufanda});
+  });
+
+  test('cada héroe tiene un dibujo en el paquete para cada vista', () async {
+    for (final h in Heroe.values) {
+      expect({for (final v in Vista.values) h.spriteDe(v)}, hasLength(3));
+      for (final v in Vista.values) {
+        await rootBundle.load(h.spriteDe(v));
+      }
+    }
+    expect(Vista.frente.girar(-1), Vista.izquierda);
   });
 
   test('un regalo al día y cada logro se premia una vez', () async {
