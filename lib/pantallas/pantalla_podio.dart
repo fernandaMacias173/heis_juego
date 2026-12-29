@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../estado/app_estado.dart';
 import '../estado/progreso.dart';
 import '../modelos/podio.dart';
+import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
+import '../servicios/sonido.dart';
 import '../widgets/heroe_vestido.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
@@ -16,8 +18,10 @@ class PantallaPodio extends StatefulWidget {
     super.key,
     required this.refugio,
     required this.puestos,
-    required this.haySiguiente,
+    this.haySiguiente = false,
     this.logros = const [],
+    this.clave,
+    this.soloVer = false,
   });
 
   final String refugio;
@@ -25,44 +29,108 @@ class PantallaPodio extends StatefulWidget {
   final bool haySiguiente;
   final List<Logro> logros;
 
+  /// Carrera de una sala en línea: el podio se actualiza a medida que terminan
+  /// los demás.
+  final String? clave;
+
+  /// Abierto desde el mapa, sin acabar de jugar.
+  final bool soloVer;
+
   @override
   State<PantallaPodio> createState() => _PantallaPodioState();
 }
 
 class _PantallaPodioState extends State<PantallaPodio> {
-  late final _enPodio = [
-    for (final p in widget.puestos)
-      if (p.termino) p,
-  ];
+  /// Se conserva aunque se salga de la sala con el podio abierto.
+  Sala? _sala;
+  final _anunciados = <String>{};
+  bool _dicho = false;
+
+  bool get _completo => _sala?.completa(widget.clave!) ?? true;
+  List<Puesto> get _puestos => _sala?.puestos(widget.clave!) ?? widget.puestos;
+  List<Jugador> get _faltan => _sala?.faltan(widget.clave!) ?? const [];
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.clave != null) _sala = AppScope.of(context).sala ?? _sala;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      AppScope.leer(context).guia.decir(
+      if (mounted) _anunciar();
+    });
+  }
+
+  /// Dice el podio completo una vez; antes, solo quién va terminando.
+  void _anunciar() {
+    if (_dicho) return;
+    final guia = AppScope.leer(context).guia;
+    final primera = _anunciados.isEmpty;
+    final nuevos = [
+      for (final p in _puestos)
+        if (_anunciados.add(p.resultado.jugador.id)) p,
+    ];
+    if (_completo) {
+      _dicho = true;
+      if (!primera) {
+        guia.tocar(Efecto.victoria);
+        guia.vibrar(3);
+      }
+      guia.decir(
         [
           'Podio de ${widget.refugio}.',
-          for (final p in widget.puestos) _resumen(p),
+          for (final p in _puestos) _resumen(p),
           for (final l in widget.logros)
             'Logro: ${l.nombre}, más ${l.premio} monedas.',
         ].join(' '),
       );
-    });
+    } else if (nuevos.isNotEmpty) {
+      if (!primera) guia.vibrar(2);
+      guia.decir(
+        [
+          for (final p in nuevos) _avance(p),
+          _espera,
+          if (primera)
+            for (final l in widget.logros)
+              'Logro: ${l.nombre}, más ${l.premio} monedas.',
+        ].join(' '),
+      );
+    }
   }
 
-  static String _resumen(Puesto p) {
+  static String _avance(Puesto p) {
+    final marca = p.resultado.marca;
+    final nombre = p.resultado.jugador.nombre;
+    return marca == null
+        ? '$nombre no terminó esta vez.'
+        : '$nombre terminó: ${marca.hablada}.';
+  }
+
+  String get _espera {
+    final faltan = _faltan.map((j) => j.nombre).toList();
+    if (faltan.isEmpty) {
+      return 'Aún no hay con quién competir. Comparte el código '
+          '${_sala!.codigo} con un amigo.';
+    }
+    return 'Podio provisional: falta${faltan.length > 1 ? 'n' : ''} '
+        '${faltan.join(', ')}. Los premios se reparten al final.';
+  }
+
+  String _resumen(Puesto p) {
     final nombre = p.resultado.jugador.nombre;
     if (!p.termino) return '$nombre no terminó esta vez.';
-    return '${p.gano ? '¡Ganador! ' : ''}Lugar ${p.lugar}: $nombre, '
+    return '${_gana(p) ? '¡Ganador! ' : ''}Lugar ${p.lugar}: $nombre, '
         '${p.resultado.marca!.hablada}'
-        '${p.bono > 0 ? ', más ${p.bono} monedas de premio' : ''}.';
+        '${_bono(p) > 0 ? ', más ${p.bono} monedas de premio' : ''}.';
   }
 
   @override
   Widget build(BuildContext context) {
     void salir(String opcion) => Navigator.pop(context, opcion);
     final monedas = AppScope.of(context).progreso.monedas;
+    final puestos = _puestos;
+    final enPodio = [
+      for (final p in puestos)
+        if (p.termino) p,
+    ];
     return PantallaBase(
       titulo: 'Podio de la sala',
       child: Column(
@@ -79,7 +147,24 @@ class _PantallaPodioState extends State<PantallaPodio> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (_enPodio.isEmpty)
+                if (!_completo)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.hourglass_top),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            _espera,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (enPodio.isEmpty && _completo)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Text(
@@ -89,11 +174,11 @@ class _PantallaPodioState extends State<PantallaPodio> {
                       style: TextStyle(fontSize: 18),
                     ),
                   )
-                else
+                else if (enPodio.isNotEmpty)
                   // La lista de abajo dice lo mismo a los lectores de pantalla.
-                  ExcludeSemantics(child: _podio()),
+                  ExcludeSemantics(child: _podio(enPodio)),
                 const SizedBox(height: 12),
-                for (final p in widget.puestos) _fila(p),
+                for (final p in puestos) _fila(p),
                 const SizedBox(height: 4),
                 Text(
                   'Monedas en este dispositivo: $monedas',
@@ -110,17 +195,19 @@ class _PantallaPodioState extends State<PantallaPodio> {
                     style: const TextStyle(fontSize: 16),
                   ),
                 const SizedBox(height: 12),
-                if (widget.haySiguiente) ...[
+                if (!widget.soloVer) ...[
+                  if (widget.haySiguiente) ...[
+                    OutlinedButton(
+                      onPressed: () => salir('otra'),
+                      child: const Text('Revancha en este refugio'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   OutlinedButton(
-                    onPressed: () => salir('otra'),
-                    child: const Text('Revancha en este refugio'),
+                    onPressed: () => salir('mapa'),
+                    child: const Text('Ir al mapa'),
                   ),
-                  const SizedBox(height: 10),
                 ],
-                OutlinedButton(
-                  onPressed: () => salir('mapa'),
-                  child: const Text('Ir al mapa'),
-                ),
               ],
             ),
           ),
@@ -130,10 +217,17 @@ class _PantallaPodioState extends State<PantallaPodio> {
               width: double.infinity,
               child: FilledButton(
                 autofocus: true,
-                onPressed: () =>
-                    salir(widget.haySiguiente ? 'siguiente' : 'otra'),
+                onPressed: () => salir(
+                  widget.soloVer
+                      ? 'mapa'
+                      : widget.haySiguiente
+                      ? 'siguiente'
+                      : 'otra',
+                ),
                 child: Text(
-                  widget.haySiguiente
+                  widget.soloVer
+                      ? 'Volver al mapa'
+                      : widget.haySiguiente
                       ? 'Siguiente refugio'
                       : 'Revancha en este refugio',
                 ),
@@ -146,7 +240,7 @@ class _PantallaPodioState extends State<PantallaPodio> {
   }
 
   /// El primero al centro: 2.º, 1.º, 3.º y 4.º.
-  Widget _podio() => MediaQuery.withClampedTextScaling(
+  Widget _podio(List<Puesto> enPodio) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: 1.2,
     child: Center(
       child: ConstrainedBox(
@@ -155,24 +249,31 @@ class _PantallaPodioState extends State<PantallaPodio> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             for (final i in const [1, 0, 2, 3])
-              if (i < _enPodio.length) Expanded(child: _escalon(_enPodio[i])),
+              if (i < enPodio.length) Expanded(child: _escalon(enPodio[i])),
           ],
         ),
       ),
     ),
   );
 
+  /// El premio no se muestra hasta que es definitivo.
+  int _bono(Puesto p) => _completo ? p.bono : 0;
+
+  /// Quien va primero solo gana cuando ya terminaron todos.
+  bool _gana(Puesto p) => _completo && p.gano;
+
   Widget _escalon(Puesto p) {
     final colores = Theme.of(context).colorScheme;
     final alto = const [104.0, 78.0, 58.0, 42.0][p.lugar - 1];
     final quieto = MediaQuery.disableAnimationsOf(context);
-    final lado = p.gano ? 76.0 : 58.0;
+    final lado = _gana(p) ? 76.0 : 58.0;
     return Padding(
+      key: ValueKey(p.resultado.jugador.id),
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (p.gano) ...[
+          if (_gana(p)) ...[
             Icon(Icons.emoji_events, size: 34, color: colores.primary),
             const FittedBox(
               child: Text(
@@ -186,6 +287,7 @@ class _PantallaPodioState extends State<PantallaPodio> {
             p.resultado.jugador.heroe,
             lado: lado,
             fase: p.lugar * .25,
+            ropa: p.resultado.jugador.ropa,
           ),
           TweenAnimationBuilder(
             tween: Tween(begin: 0.0, end: 1.0),
@@ -199,7 +301,7 @@ class _PantallaPodioState extends State<PantallaPodio> {
               width: double.infinity,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: p.gano ? colores.primary : colores.primaryContainer,
+                color: _gana(p) ? colores.primary : colores.primaryContainer,
                 border: Border.all(color: colores.primary, width: 2),
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(10),
@@ -212,7 +314,7 @@ class _PantallaPodioState extends State<PantallaPodio> {
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
-                    color: p.gano
+                    color: _gana(p)
                         ? colores.onPrimary
                         : colores.onPrimaryContainer,
                   ),
@@ -244,11 +346,11 @@ class _PantallaPodioState extends State<PantallaPodio> {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: p.gano ? colores.primaryContainer : colores.surfaceContainer,
+          color: _gana(p) ? colores.primaryContainer : colores.surfaceContainer,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: p.gano ? colores.primary : colores.outline,
-            width: p.gano ? 3 : 1,
+            color: _gana(p) ? colores.primary : colores.outline,
+            width: _gana(p) ? 3 : 1,
           ),
         ),
         child: Row(
@@ -261,7 +363,7 @@ class _PantallaPodioState extends State<PantallaPodio> {
                     marca == null
                         ? r.jugador.nombre
                         : '${p.lugar}.º ${r.jugador.nombre}'
-                              '${p.gano ? ' · ¡Ganador!' : ''}',
+                              '${_gana(p) ? ' · ¡Ganador!' : ''}',
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w900,
@@ -302,9 +404,9 @@ class _PantallaPodioState extends State<PantallaPodio> {
                     ),
                   ],
                 ),
-                if (p.bono > 0)
+                if (_bono(p) > 0)
                   Text(
-                    'Premio +${p.bono}',
+                    'Premio +${_bono(p)}',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,

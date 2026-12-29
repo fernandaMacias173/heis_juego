@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../modelos/heroe.dart';
 import '../modelos/modo_acceso.dart';
 import '../modelos/mundo.dart';
+import '../modelos/podio.dart';
 import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/guia_service.dart';
@@ -19,11 +20,20 @@ class AppEstado extends ChangeNotifier {
   AppEstado({
     required this.guia,
     required this.salas,
+    this.salasEnLinea,
     this.ahora = DateTime.now,
   });
 
   final GuiaService guia;
+
+  /// Salas por turnos en este dispositivo: funcionan sin internet.
   final SalaService salas;
+
+  /// Salas entre teléfonos; `null` si Firebase aún no está configurado.
+  final SalaService? salasEnLinea;
+
+  /// El que maneja la sala actual.
+  late SalaService _servicio = salas;
 
   /// Se puede fijar en las pruebas del regalo diario.
   final DateTime Function() ahora;
@@ -45,7 +55,13 @@ class AppEstado extends ChangeNotifier {
   /// El peligro que avanza: fijo en Estándar, opcional en los demás.
   bool get pared => modo.paredObligatoria || _paredOpcional;
 
-  final _idJugador = '${Random().nextInt(1 << 31)}';
+  String _idJugador = '';
+
+  /// Carreras en línea cuyo premio ya se cobró, como «ABCD/n0v0».
+  final _premiadas = <String>{};
+
+  /// Última sala en línea, para volver a entrar si se cerró la app.
+  String ultimoCodigo = '';
   StreamSubscription<Sala>? _escucha;
 
   /// Apodo para las salas; si no se elige otro, es el nombre del perfil.
@@ -57,7 +73,13 @@ class AppEstado extends ChangeNotifier {
   /// Logros recién premiados que falta celebrar en pantalla.
   final _logrosNuevos = <Logro>[];
 
-  Jugador get _yo => Jugador(id: _idJugador, nombre: apodo, heroe: heroe);
+  /// Este jugador, como lo ven los demás en la sala.
+  Jugador get yo => Jugador(
+    id: _idJugador,
+    nombre: apodo,
+    heroe: heroe,
+    ropa: _servicio.enLinea ? progreso.ropaDe(heroe) : null,
+  );
 
   Future<void> cargar() async {
     final datos = await SharedPreferences.getInstance();
@@ -70,6 +92,8 @@ class AppEstado extends ChangeNotifier {
     _paredOpcional = datos.getBool('pared') ?? false;
     progreso = Progreso.deTexto(datos.getString('progreso'));
     records = Records.deTexto(datos.getString('records'));
+    ultimoCodigo = datos.getString('sala') ?? '';
+    _premiadas.addAll(datos.getStringList('premiadas') ?? const []);
     guia.usarModo(modo);
     // La primera vez no sabemos quién juega: la voz debe estar encendida.
     if (!modoElegido) guia.vozActiva.value = true;
@@ -103,7 +127,9 @@ class AppEstado extends ChangeNotifier {
     int especiales,
   ) => _guardar(
     progreso
-        .conResultado(nivel, estrellas, {
+        // Un amigo puede invitar a un refugio aún cerrado: se juega, pero no
+        // se salta la aventura.
+        .conResultado(nivel, progreso.abierto(nivel) ? estrellas : 0, {
           for (final o in Objeto.values)
             o: (progreso.inventario[o] ?? 0) + (objetos[o] ?? 0),
         }, gastaVentaja: false)
@@ -236,7 +262,9 @@ class AppEstado extends ChangeNotifier {
     heroe = nuevo;
     notifyListeners();
     final actual = sala;
-    if (actual != null) await salas.actualizar(actual.codigo, _yo);
+    if (actual != null) {
+      _enSegundoPlano(_servicio.actualizar(actual.codigo, yo));
+    }
     final datos = await SharedPreferences.getInstance();
     await datos.setString('heroe', nuevo.name);
   }
@@ -249,10 +277,70 @@ class AppEstado extends ChangeNotifier {
     await datos.setString('apodo', _apodo);
   }
 
-  Future<void> crearSala() async => _entrarASala(await salas.crear(_yo));
+  /// Crea una sala por turnos o, con [enLinea], una por internet.
+  Future<void> crearSala({bool enLinea = false}) async {
+    await _conectar(enLinea ? salasEnLinea! : salas);
+    await _entrarASala(await _servicio.crear(yo));
+  }
 
-  Future<void> unirseASala(String codigo) async =>
-      _entrarASala(await salas.unirse(codigo, _yo));
+  Future<void> unirseASala(String codigo) async {
+    await _conectar(salasEnLinea ?? salas);
+    await _entrarASala(await _servicio.unirse(codigo, yo));
+  }
+
+  Future<void> _conectar(SalaService servicio) async {
+    final id = await servicio.identificarse();
+    _servicio = servicio;
+    _idJugador = id;
+  }
+
+  /// Lo que no debe detener el juego si falla la red.
+  void _enSegundoPlano(Future<void> tarea) =>
+      unawaited(tarea.catchError((Object e) => debugPrint('Sala: $e')));
+
+  /// Sube mi resultado y devuelve la clave de la carrera para ver su podio.
+  String publicarResultado(int nivel, Resultado resultado) {
+    final actual = sala!;
+    final clave = actual.siguienteClave(nivel, _idJugador);
+    _recibir(actual.conResultado(clave, _idJugador, resultado));
+    _enSegundoPlano(
+      _servicio.publicar(actual.codigo, _idJugador, clave, resultado),
+    );
+    return clave;
+  }
+
+  void _recibir(Sala nueva) {
+    sala = nueva;
+    if (nueva.enLinea) _cobrarPremios(nueva);
+    notifyListeners();
+  }
+
+  /// Suma mi premio de cada carrera en cuanto terminan todos, una sola vez y
+  /// aunque ya no esté mirando el podio.
+  void _cobrarPremios(Sala s) {
+    var ganadas = 0;
+    var nuevas = false;
+    for (final clave in s.resultados.keys) {
+      if (!s.completa(clave)) continue;
+      for (final p in s.puestos(clave)) {
+        if (p.resultado.jugador.id == _idJugador &&
+            _premiadas.add('${s.codigo}/$clave')) {
+          nuevas = true;
+          ganadas += p.bono;
+        }
+      }
+    }
+    if (!nuevas) return;
+    _enSegundoPlano(() async {
+      final datos = await SharedPreferences.getInstance();
+      final lista = _premiadas.toList();
+      await datos.setStringList(
+        'premiadas',
+        lista.sublist(max(0, lista.length - 200)),
+      );
+    }());
+    if (ganadas > 0) unawaited(sumarMonedas(ganadas));
+  }
 
   /// Amigos que juegan por turnos en este mismo dispositivo.
   final _amigos = <String>{};
@@ -293,19 +381,21 @@ class AppEstado extends ChangeNotifier {
     notifyListeners();
     await _escucha?.cancel();
     for (final id in [..._amigos, _idJugador]) {
-      await salas.salir(actual.codigo, id);
+      _enSegundoPlano(_servicio.salir(actual.codigo, id));
     }
     _amigos.clear();
   }
 
-  void _entrarASala(Sala nueva) {
-    sala = nueva;
-    _escucha?.cancel();
-    _escucha = salas.observar(nueva.codigo).listen((s) {
-      sala = s;
-      notifyListeners();
-    });
-    notifyListeners();
+  Future<void> _entrarASala(Sala nueva) async {
+    unawaited(_escucha?.cancel());
+    _recibir(nueva);
+    _escucha = _servicio
+        .observar(nueva.codigo)
+        .listen(_recibir, onError: (Object e) => debugPrint('Sala: $e'));
+    if (!nueva.enLinea) return;
+    ultimoCodigo = nueva.codigo;
+    final datos = await SharedPreferences.getInstance();
+    await datos.setString('sala', ultimoCodigo);
   }
 
   @override

@@ -57,9 +57,13 @@ class _PantallaJuegoState extends State<PantallaJuego>
   String? _aviso;
   int _fraseGavilan = 0;
 
-  /// Quienes compiten por turnos. Vacía al jugar solo o con la sala sin nadie
-  /// más: ahí no hay podio.
+  /// Cada quien en su teléfono: aquí solo juega uno y el podio es compartido.
+  late final bool _enLinea = _estado.sala?.enLinea ?? false;
+
+  /// Quienes compiten en este teléfono. Vacía al jugar solo o con la sala por
+  /// turnos sin nadie más: ahí no hay podio.
   late final List<Jugador> _ronda = switch (_estado.sala?.jugadores) {
+    _ when _enLinea => [_estado.yo],
     final j? when j.length > 1 => j,
     _ => const [],
   };
@@ -270,6 +274,8 @@ class _PantallaJuegoState extends State<PantallaJuego>
     final turno = _turno;
     final turnos = turno == null
         ? null
+        : _enLinea
+        ? 'Estás en la sala. Al terminar verás el podio con tus amigos.'
         : 'Empieza ${turno.nombre}. Jugarán ${_ronda.length} por turnos y al '
               'final sale el podio.';
     _estado.guia.decir(
@@ -460,10 +466,16 @@ class _PantallaJuegoState extends State<PantallaJuego>
 
   Future<void> _mostrarPodio() async {
     final puestos = clasificar(_resultados);
-    // Se guarda antes de mostrarlo: cerrar la app no pierde el premio.
-    final bonos = puestos.fold(0, (a, p) => a + p.bono);
-    if (bonos > 0) await _estado.sumarMonedas(bonos);
-    if (!mounted) return;
+    String? clave;
+    if (_enLinea) {
+      // El premio llega solo cuando terminan todos.
+      clave = _estado.publicarResultado(_nivel, _resultados.single);
+    } else {
+      // Se guarda antes de mostrarlo: cerrar la app no pierde el premio.
+      final bonos = puestos.fold(0, (a, p) => a + p.bono);
+      if (bonos > 0) await _estado.sumarMonedas(bonos);
+      if (!mounted) return;
+    }
     final alguien = puestos.first.termino;
     final esUltimo = _nivel == totalNiveles - 1;
     if (alguien) _estado.guia.tocar(Efecto.victoria);
@@ -472,7 +484,9 @@ class _PantallaJuegoState extends State<PantallaJuego>
         builder: (_) => PantallaPodio(
           refugio: _partida.refugio.nombre,
           puestos: puestos,
-          haySiguiente: alguien && !esUltimo,
+          clave: clave,
+          haySiguiente:
+              alguien && !esUltimo && _estado.progreso.abierto(_nivel + 1),
           logros: _estado.recogerLogros(),
         ),
       ),
@@ -654,7 +668,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
       child: Focus(
         autofocus: true,
         child: PantallaBase(
-          titulo: _turno == null
+          titulo: _turno == null || _enLinea
               ? _partida.refugio.nombre
               : 'Turno de ${_turno!.nombre}',
           anchoMaximo: 960,

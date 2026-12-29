@@ -43,10 +43,41 @@ especial del héroe. P: pausa. D: dónde estoy.
 
 ## Multijugador
 
-En la sala se juega por turnos en un mismo dispositivo: se agregan hasta 3
-amigos, todos empiezan sin objetos guardados y al final de cada refugio sale el
-podio. El orden y los premios están en `modelos/podio.dart`.
+Hay dos clases de sala:
 
-`SalaLocalService` guarda las salas en memoria, solo en un dispositivo. Para
-jugar en línea hay que implementar `SalaService`, cambiarlo en `main.dart` y
-sincronizar también los resultados de cada turno.
+- **En línea:** cada quien en su teléfono, con un código de 4 letras. Usa
+  Firebase (`servicios/sala_firestore_service.dart`). Cada uno juega el refugio
+  cuando quiere; el podio se completa y los premios se reparten cuando terminan
+  todos. Jugar otra vez el mismo refugio es una carrera nueva.
+- **Por turnos:** un solo teléfono, sin internet (`SalaLocalService`). Se
+  agregan hasta 3 amigos y al final sale el podio.
+
+En ambas todos empiezan sin objetos guardados. El orden y los premios están en
+`modelos/podio.dart`. Mientras `servicios/firebase_opciones.dart` esté vacío,
+solo aparece la sala por turnos.
+
+De cada jugador se suben el apodo, el personaje, la ropa y sus resultados.
+Nunca el correo ni el modo de accesibilidad.
+
+### Configurar Firebase
+
+1. En https://console.firebase.google.com crea un proyecto (Analytics no hace
+   falta) con el plan gratuito Spark.
+2. **Authentication > Sign-in method**: activa **Anónimo**.
+3. **Firestore Database > Crear base de datos**: edición Standard, id
+   `(default)`, una ubicación cercana (no se puede cambiar después) y modo de
+   producción.
+4. **Firestore > Reglas**: pega el contenido de `firestore.rules` y publica.
+5. **Configuración del proyecto > Tus apps**: agrega una app **Web** y una
+   **Android** con el paquete `com.heisjuego.heis_juego`.
+6. Copia los datos a `lib/servicios/firebase_opciones.dart`. Los de Android
+   están dentro de `google-services.json`, que no hace falta guardar aquí.
+
+Esos datos no son secretos: lo que protege las salas son las reglas.
+
+### Probar sin tocar el proyecto real
+
+```
+firebase emulators:start --project demo-heis --only auth,firestore
+flutter run -d chrome --dart-define=EMULADOR=true
+```

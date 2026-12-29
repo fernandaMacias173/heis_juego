@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../modelos/podio.dart';
 import '../modelos/sala.dart';
 
 /// Error con un mensaje listo para mostrar y leer en voz alta.
@@ -9,11 +10,23 @@ class SalaException implements Exception {
   final String mensaje;
 }
 
-/// Contrato del multijugador. Para jugar entre dispositivos basta con otra
-/// implementación (Firebase, WebSocket...) y cambiarla en main.dart.
+// Sin 0/O ni 1/I/L, que se confunden al leerlos o dictarlos.
+const _letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+String codigoAlAzar(Random azar) =>
+    List.generate(4, (_) => _letras[azar.nextInt(_letras.length)]).join();
+
+bool esCodigo(String texto) =>
+    texto.length == 4 && texto.split('').every(_letras.contains);
+
+/// Contrato de las salas. Hay dos: por turnos en un teléfono (esta) y por
+/// internet (sala_firestore_service.dart).
 abstract interface class SalaService {
   /// `true` si las salas conectan dispositivos distintos.
   bool get enLinea;
+
+  /// Id con el que este dispositivo entra a las salas.
+  Future<String> identificarse();
 
   Future<Sala> crear(Jugador anfitrion);
   Future<Sala> unirse(String codigo, Jugador jugador);
@@ -22,32 +35,39 @@ abstract interface class SalaService {
   Future<void> actualizar(String codigo, Jugador jugador);
   Future<void> salir(String codigo, String idJugador);
 
-  /// Avisa cada vez que cambia la lista de jugadores.
+  /// Sube el resultado de una carrera (ver [Sala.resultados]).
+  Future<void> publicar(
+    String codigo,
+    String idJugador,
+    String clave,
+    Resultado resultado,
+  );
+
+  /// Avisa cada vez que cambian los jugadores o los resultados.
   Stream<Sala> observar(String codigo);
 }
 
 /// Salas en memoria: aplica las reglas reales, pero solo en este dispositivo.
 class SalaLocalService implements SalaService {
-  SalaLocalService({Random? azar}) : _azar = azar ?? Random();
-
-  // Sin 0/O ni 1/I/L, que se confunden al leerlos o dictarlos.
-  static const _letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  SalaLocalService({Random? azar, this.enLinea = false})
+    : _azar = azar ?? Random();
 
   final Random _azar;
   final _salas = <String, Sala>{};
   final _cambios = StreamController<Sala>.broadcast();
 
+  /// En las pruebas, `true` hace de servidor para varios jugadores.
   @override
-  bool get enLinea => false;
+  final bool enLinea;
+
+  @override
+  Future<String> identificarse() async => 'jugador${_azar.nextInt(1 << 31)}';
 
   @override
   Future<Sala> crear(Jugador anfitrion) async {
     String codigo;
     do {
-      codigo = List.generate(
-        4,
-        (_) => _letras[_azar.nextInt(_letras.length)],
-      ).join();
+      codigo = codigoAlAzar(_azar);
     } while (_salas.containsKey(codigo));
     return _guardar(codigo, [anfitrion]);
   }
@@ -88,11 +108,29 @@ class SalaLocalService implements SalaService {
   }
 
   @override
+  Future<void> publicar(
+    String codigo,
+    String idJugador,
+    String clave,
+    Resultado resultado,
+  ) async {
+    final sala = _salas[codigo]?.conResultado(clave, idJugador, resultado);
+    if (sala == null) return;
+    _salas[codigo] = sala;
+    _cambios.add(sala);
+  }
+
+  @override
   Stream<Sala> observar(String codigo) =>
       _cambios.stream.where((s) => s.codigo == codigo);
 
   Sala _guardar(String codigo, List<Jugador> jugadores) {
-    final sala = Sala(codigo: codigo, jugadores: List.unmodifiable(jugadores));
+    final sala = Sala(
+      codigo: codigo,
+      jugadores: List.unmodifiable(jugadores),
+      enLinea: enLinea,
+      resultados: _salas[codigo]?.resultados ?? const {},
+    );
     _salas[codigo] = sala;
     _cambios.add(sala);
     return sala;

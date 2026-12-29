@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'estado/app_estado.dart';
 import 'pantallas/pantalla_accesibilidad.dart';
+import 'servicios/firebase_opciones.dart';
 import 'servicios/guia_service.dart';
+import 'servicios/sala_firestore_service.dart';
 import 'servicios/sala_service.dart';
 import 'tema/app_tema.dart';
 
@@ -13,7 +15,12 @@ Future<void> main() async {
   // En web Flutter no publica el árbol de accesibilidad hasta que se lo piden.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
 
-  final estado = AppEstado(guia: GuiaService(), salas: SalaLocalService());
+  final firebase = opcionesFirebase;
+  final estado = AppEstado(
+    guia: GuiaService(),
+    salas: SalaLocalService(),
+    salasEnLinea: firebase == null ? null : SalaFirestoreService(firebase),
+  );
   await estado.cargar();
   runApp(HeisApp(estado: estado));
 }

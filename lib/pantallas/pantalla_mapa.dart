@@ -4,6 +4,7 @@ import '../estado/app_estado.dart';
 import '../juego/catalogo.dart';
 import '../modelos/heroe.dart';
 import '../modelos/mundo.dart';
+import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
 import '../widgets/estrellas.dart';
@@ -16,6 +17,7 @@ import 'pantalla_comic.dart';
 import 'pantalla_guia.dart';
 import 'pantalla_inventario.dart';
 import 'pantalla_juego.dart';
+import 'pantalla_podio.dart';
 import 'pantalla_records.dart';
 import 'pantalla_tienda.dart';
 
@@ -149,6 +151,85 @@ class _PantallaMapaState extends State<PantallaMapa> {
     );
   }
 
+  /// Carreras de la sala en línea: las que me esperan y los podios.
+  Widget _panelSala(Sala sala) {
+    final colores = Theme.of(context).colorScheme;
+    final yo = _estado.yo.id;
+    final carreras =
+        [
+          for (final clave in sala.resultados.keys)
+            if (Sala.leerClave(clave) case (final nivel, final vuelta))
+              (
+                clave: clave,
+                nivel: nivel,
+                vuelta: vuelta,
+                // Solo la próxima vuelta: las siguientes esperan su turno.
+                meToca: sala.siguienteClave(nivel, yo) == clave,
+                jugada: sala.resultados[clave]!.containsKey(yo),
+              ),
+        ].where((c) => c.meToca || c.jugada).toList()..sort((a, b) {
+          if (a.meToca != b.meToca) return a.meToca ? -1 : 1;
+          final porNivel = b.nivel.compareTo(a.nivel);
+          return porNivel != 0 ? porNivel : b.vuelta.compareTo(a.vuelta);
+        });
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colores.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colores.primary, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Sala ${sala.codigo}',
+            semanticsLabel: 'Sala ${sala.codigo.split('').join(', ')}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          Text(
+            sala.jugadores.map((j) => j.nombre).join(', '),
+            style: const TextStyle(fontSize: 16),
+          ),
+          if (carreras.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('Jueguen el mismo refugio para armar el podio.'),
+            ),
+          for (final c in carreras.take(4)) ...[
+            const SizedBox(height: 8),
+            if (c.meToca)
+              FilledButton.tonalIcon(
+                onPressed: () => _abrir((_) => PantallaJuego(nivel: c.nivel)),
+                icon: const Icon(Icons.flag),
+                label: Text('Te toca: ${_carrera(c.nivel, c.vuelta)}'),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: () => _abrir(
+                  (_) => PantallaPodio(
+                    refugio: _carrera(c.nivel, c.vuelta),
+                    puestos: const [],
+                    clave: c.clave,
+                    soloVer: true,
+                  ),
+                ),
+                icon: Icon(
+                  sala.completa(c.clave)
+                      ? Icons.emoji_events
+                      : Icons.hourglass_top,
+                ),
+                label: Text('Podio: ${_carrera(c.nivel, c.vuelta)}'),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _carrera(int nivel, int vuelta) =>
+      '${refugioDe(nivel).nombre}${vuelta > 0 ? ' (vuelta ${vuelta + 1})' : ''}';
+
   Widget _panel() {
     final colores = Theme.of(context).colorScheme;
     final progreso = AppScope.of(context).progreso;
@@ -173,6 +254,10 @@ class _PantallaMapaState extends State<PantallaMapa> {
           ),
         ),
         const SizedBox(height: 10),
+        if (AppScope.of(context).sala case final sala? when sala.enLinea) ...[
+          _panelSala(sala),
+          const SizedBox(height: 10),
+        ],
         if (_estado.regaloListo) ...[
           FilledButton.tonalIcon(
             onPressed: _abrirRegalo,

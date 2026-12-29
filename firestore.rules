@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// Cada quien puede escribir solo su propia parte de la sala, y para verla hay
+// que saber el código: no se pueden listar las salas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /salas/{codigo} {
+      function yo() { return request.auth.uid; }
+      function nueva() { return request.resource.data; }
+
+      function jugadorValido(j) {
+        return j.keys().hasOnly(['nombre', 'heroe', 'ropa', 'entro'])
+          && j.nombre is string && j.nombre.size() > 0 && j.nombre.size() <= 40
+          && j.heroe in ['doki', 'violeta', 'gallina', 'gatito']
+          && j.ropa is list && j.ropa.size() <= 2
+          && j.entro is int;
+      }
+
+      function soloLoMio(antes, despues) {
+        return despues.diff(antes).affectedKeys().hasOnly([yo()]);
+      }
+
+      allow get: if request.auth != null;
+
+      allow create: if request.auth != null
+        && codigo.matches('^[A-HJKMNP-Z2-9]{4}$')
+        && nueva().keys().hasOnly(['vence', 'jugadores', 'resultados'])
+        && nueva().vence is timestamp
+        && nueva().vence > request.time
+        && nueva().vence < request.time + duration.value(3, 'd')
+        && nueva().jugadores.keys().hasOnly([yo()])
+        && jugadorValido(nueva().jugadores[yo()])
+        && nueva().resultados.size() == 0;
+
+      allow update: if request.auth != null
+        && resource.data.vence > request.time
+        && nueva().diff(resource.data).affectedKeys()
+             .hasOnly(['jugadores', 'resultados'])
+        && soloLoMio(resource.data.jugadores, nueva().jugadores)
+        && soloLoMio(resource.data.resultados, nueva().resultados)
+        && nueva().jugadores.size() >= 1
+        && nueva().jugadores.size() <= 4
+        && (!(yo() in nueva().jugadores)
+            || jugadorValido(nueva().jugadores[yo()]))
+        && (nueva().resultados == resource.data.resultados
+            || (yo() in resource.data.jugadores
+                && nueva().resultados[yo()].size() <= 100));
+
+      allow delete: if request.auth != null
+        && resource.data.jugadores.keys().hasOnly([yo()]);
+    }
+  }
+}

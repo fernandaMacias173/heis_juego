@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Salas en línea. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Heis"
         android:name="${applicationName}"

@@ -21,9 +21,13 @@ class PantallaSeleccion extends StatefulWidget {
 
 class _PantallaSeleccionState extends State<PantallaSeleccion> {
   late final AppEstado _estado = AppScope.leer(context);
-  final _codigo = TextEditingController();
+  late final _codigo = TextEditingController(text: _estado.ultimoCodigo);
   late final _apodo = TextEditingController(text: _estado.apodo);
   late bool _conAmigos = _estado.sala != null;
+  bool _conectando = false;
+
+  /// Para avisar quién entra o sale de una sala en línea.
+  Map<String, String> _presentes = const {};
 
   @override
   void initState() {
@@ -33,6 +37,31 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
         'Hola, ${_estado.nombre}. Elige si juegas solo o con amigos, y luego '
         'tu personaje.',
       );
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sala = AppScope.of(context).sala;
+    final ahora = {
+      if (sala != null && sala.enLinea)
+        for (final j in sala.jugadores) j.id: j.nombre,
+    };
+    final antes = _presentes;
+    _presentes = ahora;
+    if (antes.isEmpty || ahora.isEmpty) return; // Acabo de entrar o de salir.
+    final cambios = [
+      for (final j in ahora.entries)
+        if (!antes.containsKey(j.key)) '${j.value} entró a la sala.',
+      for (final j in antes.entries)
+        if (!ahora.containsKey(j.key)) '${j.value} salió de la sala.',
+    ];
+    if (cambios.isEmpty || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _estado.guia.vibrar(2);
+      avisar(context, cambios.join(' '));
     });
   }
 
@@ -57,6 +86,8 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
 
   /// Crea o busca la sala y anuncia el resultado.
   Future<void> _abrirSala(Future<void> Function() accion) async {
+    if (_conectando) return;
+    setState(() => _conectando = true);
     try {
       await _estado.usarApodo(_apodo.text);
       await accion();
@@ -70,6 +101,8 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
     } on SalaException catch (e) {
       _estado.guia.vibrar(3);
       if (mounted) avisar(context, e.mensaje);
+    } finally {
+      if (mounted) setState(() => _conectando = false);
     }
   }
 
@@ -95,6 +128,7 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
   Widget build(BuildContext context) {
     final estado = AppScope.of(context);
     final colores = Theme.of(context).colorScheme;
+    final enLinea = estado.salasEnLinea != null;
     return PantallaBase(
       titulo: 'Prepara tu aventura',
       child: Column(
@@ -125,13 +159,13 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
                         ? _formularioSala()
                         : _DetalleSala(sala: estado.sala!),
                   ),
-                if (_conAmigos && !estado.salas.enLinea)
+                if (_conAmigos && !(estado.sala?.enLinea ?? enLinea))
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
                     child: Text(
-                      'Por ahora las salas existen solo en este dispositivo: '
-                      'agrega a tus amigos y jueguen por turnos pasándose el '
-                      'teléfono. Al final de cada refugio hay podio.',
+                      'Esta sala es solo de este dispositivo: agrega a tus '
+                      'amigos y jueguen por turnos pasándose el teléfono. Al '
+                      'final de cada refugio hay podio.',
                     ),
                   ),
                 Padding(
@@ -196,25 +230,55 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
         ),
       ),
       const SizedBox(height: 4),
-      FilledButton.icon(
-        onPressed: () => _abrirSala(_estado.crearSala),
-        icon: const Icon(Icons.add),
-        label: const Text('Crear sala'),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _codigo,
-        maxLength: 4,
-        textCapitalization: TextCapitalization.characters,
-        decoration: const InputDecoration(
-          labelText: 'Código de tu amigo',
-          prefixIcon: Icon(Icons.key),
-        ),
-        onSubmitted: (_) => _unirse(),
-      ),
-      OutlinedButton(onPressed: _unirse, child: const Text('Unirme')),
+      if (_estado.salasEnLinea == null)
+        FilledButton.icon(
+          onPressed: _crearPorTurnos,
+          icon: const Icon(Icons.add),
+          label: const Text('Crear sala'),
+        )
+      else
+        ..._enLinea(),
     ],
   );
+
+  void _crearPorTurnos() => _abrirSala(_estado.crearSala);
+
+  List<Widget> _enLinea() => [
+    FilledButton.icon(
+      onPressed: _conectando
+          ? null
+          : () => _abrirSala(() => _estado.crearSala(enLinea: true)),
+      icon: const Icon(Icons.wifi),
+      label: Text(_conectando ? 'Conectando…' : 'Crear sala en línea'),
+    ),
+    const SizedBox(height: 16),
+    TextField(
+      controller: _codigo,
+      maxLength: 4,
+      textCapitalization: TextCapitalization.characters,
+      decoration: const InputDecoration(
+        labelText: 'Código de tu amigo',
+        prefixIcon: Icon(Icons.key),
+      ),
+      onSubmitted: (_) => _unirse(),
+    ),
+    OutlinedButton(
+      onPressed: _conectando ? null : _unirse,
+      child: const Text('Unirme'),
+    ),
+    const SizedBox(height: 20),
+    const Text(
+      '¿Sin internet o con un solo teléfono?',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 16),
+    ),
+    const SizedBox(height: 8),
+    OutlinedButton.icon(
+      onPressed: _conectando ? null : _crearPorTurnos,
+      icon: const Icon(Icons.phone_android),
+      label: const Text('Jugar por turnos aquí'),
+    ),
+  ];
 
   void _unirse() => _abrirSala(() => _estado.unirseASala(_codigo.text));
 }
@@ -274,7 +338,16 @@ class _DetalleSala extends StatelessWidget {
               leading: Icon(Icons.person_add_alt, size: 40),
               title: Text('Puesto libre'),
             ),
-        if (!sala.llena) ...[
+        if (sala.enLinea)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Díctales el código: cada quien juega en su teléfono. Elijan el '
+              'mismo refugio y el podio se arma solo.',
+              textAlign: TextAlign.center,
+            ),
+          )
+        else if (!sala.llena) ...[
           FilledButton.icon(
             onPressed: () => _agregar(context),
             icon: const Icon(Icons.group_add),
