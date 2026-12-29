@@ -23,7 +23,7 @@ enum Heroe {
         'Periquita del Pacífico que llegó de Santo Domingo. Ama las '
         'manzanas y las semillitas, y le gana a Doki (dice ella).',
     habilidad: 'Salto planeador',
-    efecto: 'Vuela dos casillas sobre agua o piedras',
+    efecto: 'Vuela dos casillas sobre agua u obstáculos',
   ),
   gallina(
     nombre: 'Mamá Valiente',
@@ -39,7 +39,7 @@ enum Heroe {
         'Travieso y curioso. Sus ojos amarillos ven muy bien en las '
         'cuevas.',
     habilidad: 'Zarpazo Dash',
-    efecto: 'Avanza hasta tres casillas y rompe una piedra',
+    efecto: 'Avanza hasta tres casillas y rompe un obstáculo',
     visionAnimal: true,
   );
 
@@ -58,6 +58,9 @@ enum Heroe {
 
   /// Puede activar la vista nocturna en las cuevas.
   final bool visionAnimal;
+
+  /// Deja plumas al caminar en vez de polvo.
+  bool get tienePlumas => this == violeta || this == gallina;
 
   String get sprite => '$_carpeta/$name.png';
 }

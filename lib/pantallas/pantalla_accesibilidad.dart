@@ -8,8 +8,9 @@ import '../widgets/pantalla_base.dart';
 import '../widgets/tarjeta_opcion.dart';
 import 'pantalla_ingreso.dart';
 
-/// Pantalla 1. El primer toque lee y vibra; el segundo confirma. Así una
-/// persona ciega sin TalkBack puede explorar sin entrar por error.
+/// Pantalla 1. Estándar entra con un toque. En los modos accesibles el primer
+/// toque lee y vibra, y el segundo confirma: así una persona ciega sin
+/// TalkBack puede explorar.
 class PantallaAccesibilidad extends StatefulWidget {
   const PantallaAccesibilidad({super.key});
 
@@ -21,9 +22,8 @@ class _PantallaAccesibilidadState extends State<PantallaAccesibilidad> {
   ModoAcceso? _elegido;
 
   static const _bienvenida =
-      'Hola. Elige cómo quieres jugar. La pantalla tiene cuatro botones '
-      'grandes, uno debajo de otro. Toca uno para escucharlo y tócalo otra '
-      'vez para entrar.';
+      'Hola. El primer botón entra al juego normal. Los otros tres son de '
+      'apoyo: toca una vez para escuchar y otra para entrar.';
 
   @override
   void initState() {
@@ -38,7 +38,7 @@ class _PantallaAccesibilidadState extends State<PantallaAccesibilidad> {
   Future<void> _tocar(ModoAcceso modo) async {
     final estado = AppScope.leer(context);
     // Con TalkBack la exploración ya ocurrió: una sola activación basta.
-    if (_elegido == modo || estado.guia.lectorPantalla) {
+    if (!modo.dobleToque || _elegido == modo || estado.guia.lectorPantalla) {
       estado.guia.vibrar(2);
       await estado.elegirModo(modo);
       if (!mounted) return;
@@ -53,6 +53,7 @@ class _PantallaAccesibilidadState extends State<PantallaAccesibilidad> {
     estado.guia.vibrar(modo.index + 1);
     estado.guia.decir(
       '${modo.titulo}. ${modo.detalle}. Toca otra vez para entrar.',
+      forzar: true,
     );
   }
 
@@ -61,30 +62,54 @@ class _PantallaAccesibilidadState extends State<PantallaAccesibilidad> {
     final colores = Theme.of(context).colorScheme;
     return PantallaBase(
       titulo: '¿Cómo quieres jugar?',
+      // Aún no se sabe qué necesita quien juega.
+      siempreSubtitulos: true,
       child: LayoutBuilder(
         builder: (context, espacio) {
-          // Los cuatro botones se reparten la pantalla; con letra muy grande
-          // crecen y la lista se desplaza.
-          final alto = max(112.0, (espacio.maxHeight - 28 - 36) / 4);
+          // Los cuatro botones se reparten el alto disponible: en una columna
+          // o, si la ventana es ancha y baja, en dos. Solo con letra muy
+          // grande crecen más y la lista se desplaza.
+          final columnas = espacio.maxWidth >= 600 && espacio.maxHeight < 400
+              ? 2
+              : 1;
+          final filas = ModoAcceso.values.length ~/ columnas;
+          final alto = max(
+            68.0,
+            (espacio.maxHeight - 12 - 8 * (filas - 1)) / filas,
+          );
+          Widget boton(ModoAcceso modo) => ConstrainedBox(
+            constraints: BoxConstraints(minHeight: alto),
+            child: TarjetaOpcion(
+              titulo: modo.titulo,
+              detalle: _elegido == modo
+                  ? 'Toca otra vez para entrar'
+                  : modo.detalle,
+              elegida: _elegido == modo,
+              lateral: Icon(
+                modo.icono,
+                size: min(52, alto * .5),
+                color: colores.primary,
+              ),
+              onTap: () => _tocar(modo),
+            ),
+          );
           return ListView(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
             children: [
-              for (final modo in ModoAcceso.values) ...[
-                if (modo.index > 0) const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: alto),
-                  child: TarjetaOpcion(
-                    titulo: modo.titulo,
-                    detalle: modo.detalle,
-                    extra: _elegido == modo
-                        ? 'Toca otra vez para entrar'
-                        : null,
-                    elegida: _elegido == modo,
-                    lateral: Icon(modo.icono, size: 52, color: colores.primary),
-                    onTap: () => _tocar(modo),
+              for (var f = 0; f < filas; f++)
+                Padding(
+                  padding: EdgeInsets.only(top: f == 0 ? 0 : 8),
+                  child: Row(
+                    children: [
+                      for (var c = 0; c < columnas; c++) ...[
+                        if (c > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: boton(ModoAcceso.values[f * columnas + c]),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ],
             ],
           );
         },

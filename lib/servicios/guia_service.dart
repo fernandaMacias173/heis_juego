@@ -2,12 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../modelos/modo_acceso.dart';
+import 'sonido.dart';
 import 'voz.dart';
 
 /// Canal único de avisos: cada mensaje sale a la vez como voz, subtítulo y,
 /// si se pide, vibración. Así ningún aviso depende de un solo sentido.
 class GuiaService {
+  GuiaService({Sonido? sonido}) : _sonido = sonido ?? Sonido();
+
   final _voz = Voz();
+  final Sonido _sonido;
   int _pulsoActual = 0;
 
   ModoAcceso _modo = ModoAcceso.estandar;
@@ -17,11 +21,13 @@ class GuiaService {
   bool lectorPantalla = false;
 
   final vozActiva = ValueNotifier(true);
+  final efectosActivos = ValueNotifier(true);
   final subtitulo = ValueNotifier('');
 
   void usarModo(ModoAcceso modo) {
     _modo = modo;
     vozActiva.value = modo.voz;
+    efectosActivos.value = modo.efectos;
     if (!modo.voz) callar();
   }
 
@@ -35,9 +41,20 @@ class GuiaService {
     }
   }
 
-  Future<void> decir(String texto) async {
+  void alternarEfectos() {
+    efectosActivos.value = !efectosActivos.value;
+    tocar(Efecto.objeto);
+  }
+
+  Future<void> tocar(Efecto efecto) async {
+    if (efectosActivos.value) await _sonido.tocar(efecto);
+  }
+
+  /// Con [forzar] habla aunque la voz esté apagada: se usa en la primera
+  /// pantalla, donde quien toca una opción accesible necesita escucharla.
+  Future<void> decir(String texto, {bool forzar = false}) async {
     subtitulo.value = texto;
-    if (!vozActiva.value || lectorPantalla) return;
+    if (!(vozActiva.value || forzar) || lectorPantalla) return;
     try {
       await _voz.hablar(texto, vigente: () => subtitulo.value == texto);
     } catch (e) {

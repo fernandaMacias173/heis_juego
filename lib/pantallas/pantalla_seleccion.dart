@@ -7,6 +7,7 @@ import '../servicios/sala_service.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
 import '../widgets/tarjeta_opcion.dart';
+import '../widgets/vivo.dart';
 import 'pantalla_mapa.dart';
 
 /// Pantalla 3. Modo de juego (solo o en sala) y héroe.
@@ -63,7 +64,7 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
       );
     } on SalaException catch (e) {
       _estado.guia.vibrar(3);
-      _estado.guia.decir(e.mensaje);
+      if (mounted) avisar(context, e.mensaje);
     }
   }
 
@@ -78,7 +79,7 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
   void _jugar() {
     if (_conAmigos && _estado.sala == null) {
       _estado.guia.vibrar(3);
-      _estado.guia.decir('Primero crea una sala o únete con un código.');
+      avisar(context, 'Primero crea una sala o únete con un código.');
       return;
     }
     Navigator.of(context)
@@ -148,7 +149,11 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
                       detalle: heroe.historia,
                       extra: '${heroe.habilidad}: ${heroe.efecto}',
                       elegida: estado.heroe == heroe,
-                      lateral: PixelSprite(heroe.sprite, lado: 72),
+                      lateral: SpriteVivo(
+                        heroe.sprite,
+                        lado: 72,
+                        fase: heroe.index * .25,
+                      ),
                       onTap: () => _elegirHeroe(heroe),
                     ),
                   ),

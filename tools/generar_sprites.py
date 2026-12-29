@@ -255,9 +255,261 @@ def huevo():
     return c.img
 
 
+# --- Fauna nativa: un animal por zona. Cuida su espacio, no es villana. ---
+
+def serpiente():
+    c = Lienzo()
+    v, l, s = "#4E9A4A", "#B7D96A", "#2F6B38"
+    c.ovalo(5, 30, 42, 45, s)
+    c.ovalo(6, 28, 41, 41, v)
+    c.ovalo(14, 31, 33, 38, s)
+    c.ovalo(11, 21, 36, 34, v)
+    c.ovalo(18, 25, 29, 30, s)
+    c.poli([(19, 27), (18, 15), (28, 15), (29, 27)], v)
+    c.ovalo(14, 5, 34, 20, v)
+    c.ovalo(18, 13, 30, 20, l)
+    for x, y in ((10, 34), (17, 39), (26, 39), (35, 35), (15, 27), (30, 28)):
+        c.poli([(x, y - 2), (x + 2, y), (x, y + 2), (x - 2, y)], l)
+    c.ojo(17, 9)
+    c.ojo(29, 9)
+    c.px("#E0486A", (24, 20), (24, 21), (24, 22), (23, 23), (25, 23))
+    c.contorno("#17301C")
+    return c.img
+
+
+def murcielago():
+    c = Lienzo()
+    a, l, s = "#7A5C8E", "#C9A9D6", "#54406B"
+    for e in (False, True):
+        ala = [(18, 20), (10, 10), (1, 14), (2, 31), (7, 27), (10, 34),
+               (14, 29), (18, 34)]
+        c.poli([(47 - x, y) if e else (x, y) for x, y in ala], s)
+        luz = [(17, 21), (10, 14), (5, 17), (6, 24), (16, 27)]
+        c.poli([(47 - x, y) if e else (x, y) for x, y in luz], a)
+        oreja = [(15, 16), (13, 3), (22, 11)]
+        c.poli([(47 - x, y) if e else (x, y) for x, y in oreja], a)
+    c.ovalo(14, 22, 33, 41, a)
+    c.ovalo(18, 26, 29, 39, l)
+    c.ovalo(12, 9, 35, 28, a)
+    c.ojo(17, 16)
+    c.ojo(28, 16)
+    c.caja(22, 20, 25, 21, "#F29CB0")
+    c.px("#FFFFFF", (21, 25), (21, 26), (26, 25), (26, 26))
+    c.contorno("#241A30")
+    return c.img
+
+
+def cangrejo():
+    c = Lienzo()
+    r, l, s = "#E2583E", "#F79A72", "#A8362A"
+    for x in (9, 13, 17):
+        c.d.line([(x + 3, 35), (x - 3, 43)], fill=s, width=2)
+        c.d.line([(44 - x, 35), (50 - x, 43)], fill=s, width=2)
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.d.line(f([(12, 28), (7, 20)]), fill=s, width=3)
+        c.poli(f([(2, 9), (5, 6), (7, 12), (11, 6), (14, 11), (12, 19),
+                  (5, 20), (2, 15)]), r)
+        c.d.line(f([(18, 23), (18, 15)]), fill=s, width=2)
+    c.ovalo(8, 20, 39, 40, r)
+    c.ovalo(13, 22, 34, 29, l)
+    c.ovalo(14, 10, 21, 17, "#FFFFFF")
+    c.ovalo(26, 10, 33, 17, "#FFFFFF")
+    c.ojo(17, 12)
+    c.ojo(28, 12)
+    c.px("#5E1A14", (20, 32), (21, 33), (22, 34), (23, 34), (24, 34),
+         (25, 34), (26, 33), (27, 32))
+    c.contorno("#4A1511")
+    return c.img
+
+
+def zorro():
+    c = Lienzo()
+    n, g, crema = "#C9793F", "#8C8790", "#F6E3C8"
+    c.poli([(33, 41), (42, 34), (44, 22), (40, 18), (36, 25), (31, 33)], g)
+    c.poli([(44, 22), (40, 18), (38, 22)], crema)
+    c.ovalo(13, 26, 35, 45, n)
+    c.ovalo(18, 30, 30, 45, crema)
+    c.caja(15, 40, 19, 45, "#5B3A2A")
+    c.caja(29, 40, 33, 45, "#5B3A2A")
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.poli(f([(9, 16), (10, 1), (21, 9)]), n)
+        c.poli(f([(12, 11), (12, 6), (17, 9)]), "#5B3A2A")
+    c.poli([(9, 13), (15, 8), (32, 8), (38, 13), (34, 23), (24, 31),
+            (14, 23)], n)
+    c.poli([(10, 17), (19, 20), (24, 30), (15, 25)], crema)
+    c.poli([(37, 17), (28, 20), (24, 30), (32, 25)], crema)
+    c.poli([(20, 8), (27, 8), (24, 17)], g)
+    c.ojo(16, 14)
+    c.ojo(29, 14)
+    c.caja(22, 27, 25, 29, "#1B1420")
+    c.contorno("#3A2016")
+    return c.img
+
+
+def condor():
+    c = Lienzo()
+    n, l, b = "#2B2D3A", "#4C5064", "#F2F2F2"
+    for e in (False, True):
+        ala = [(17, 23), (9, 14), (1, 18), (1, 26), (4, 26), (4, 33),
+               (8, 32), (9, 39), (16, 37)]
+        c.poli([(47 - x, y) if e else (x, y) for x, y in ala], n)
+        luz = [(15, 24), (9, 19), (5, 22), (8, 27), (15, 29)]
+        c.poli([(47 - x, y) if e else (x, y) for x, y in luz], b)
+    c.poli([(17, 37), (30, 37), (32, 45), (15, 45)], n)
+    c.ovalo(12, 20, 35, 42, n)
+    c.ovalo(17, 26, 30, 40, l)
+    c.ovalo(13, 17, 34, 25, b)
+    c.ovalo(15, 4, 32, 21, "#D99A8C")
+    c.ovalo(20, 1, 27, 8, "#B0473F")
+    c.ojo(17, 10)
+    c.ojo(28, 10)
+    c.poli([(21, 13), (26, 13), (26, 18), (24, 21), (21, 18)], "#F4E6C0")
+    c.contorno("#0E0F16")
+    return c.img
+
+
+def conejo():
+    c = Lienzo()
+    g, l, r = "#A58F7C", "#E9DCCB", "#E9A9A5"
+    for e in (False, True):
+        f = lambda ps: [(47 - x, y) if e else (x, y) for x, y in ps]
+        c.poli(f([(14, 15), (11, 3), (14, 0), (19, 2), (21, 13)]), g)
+        c.poli(f([(15, 11), (14, 4), (17, 4), (18, 11)]), r)
+    c.ovalo(33, 34, 41, 42, l)
+    c.ovalo(12, 25, 36, 45, g)
+    c.ovalo(17, 30, 31, 45, l)
+    c.ovalo(10, 9, 37, 30, g)
+    c.ovalo(17, 19, 30, 29, l)
+    c.ojo(15, 15)
+    c.ojo(30, 15)
+    c.px(r, (22, 21), (23, 21), (24, 21), (25, 21), (23, 22), (24, 22))
+    c.caja(22, 25, 25, 27, "#FFFFFF")
+    c.caja(14, 42, 20, 45, l)
+    c.caja(27, 42, 33, 45, l)
+    c.contorno("#40302A")
+    return c.img
+
+
+def mono():
+    c = Lienzo()
+    p, s, cara = "#7A5233", "#4B3020", "#F0CFA4"
+    c.d.line([(34, 40), (42, 37), (44, 28), (40, 23), (37, 27)], fill=p,
+             width=3)
+    c.ovalo(13, 26, 34, 45, p)
+    c.ovalo(18, 30, 29, 43, cara)
+    c.caja(14, 41, 19, 45, s)
+    c.caja(28, 41, 33, 45, s)
+    c.ovalo(4, 12, 14, 23, p)
+    c.ovalo(33, 12, 43, 23, p)
+    c.ovalo(7, 15, 12, 20, cara)
+    c.ovalo(35, 15, 40, 20, cara)
+    c.ovalo(9, 4, 38, 30, p)
+    c.ovalo(13, 9, 25, 22, cara)
+    c.ovalo(22, 9, 34, 22, cara)
+    c.ovalo(15, 16, 32, 29, cara)
+    c.poli([(16, 5), (31, 5), (24, 12)], s)
+    c.ojo(17, 13)
+    c.ojo(28, 13)
+    c.px(s, (22, 20), (25, 20), (20, 24), (21, 25), (22, 25), (23, 25),
+         (24, 25), (25, 25), (26, 25), (27, 24))
+    c.contorno("#2A1A10")
+    return c.img
+
+
+def tucan():
+    c = Lienzo()
+    n, b = "#23212E", "#FFF3D0"
+    c.poli([(13, 33), (4, 43), (9, 45), (20, 39)], n)
+    c.caja(20, 41, 21, 45, "#4F8FC0")
+    c.caja(26, 41, 27, 45, "#4F8FC0")
+    c.ovalo(10, 16, 32, 42, n)
+    c.ovalo(12, 23, 23, 38, "#3C3A4D")
+    c.ovalo(10, 4, 30, 24, n)
+    c.ovalo(17, 12, 31, 28, b)
+    c.poli([(27, 8), (38, 7), (45, 12), (46, 20), (42, 22), (40, 18),
+            (28, 18)], "#F2A02E")
+    c.poli([(28, 15), (40, 15), (43, 20), (40, 18), (28, 18)], "#D9562B")
+    c.caja(43, 18, 46, 22, n)
+    c.caja(18, 8, 24, 14, "#5CB6D9")
+    c.ojo(20, 9)
+    c.caja(17, 37, 27, 40, "#C8372F")
+    c.contorno("#0D0C14")
+    return c.img
+
+
+def jaguar():
+    c = Lienzo()
+    a, crema, m = "#E8A83E", "#FFF0CF", "#4A2C14"
+    c.d.line([(33, 41), (41, 38), (44, 29), (42, 23)], fill=a, width=4)
+    c.caja(41, 21, 44, 24, m)
+    c.ovalo(12, 26, 36, 45, a)
+    c.ovalo(18, 31, 30, 45, crema)
+    c.caja(14, 40, 20, 45, a)
+    c.caja(28, 40, 34, 45, a)
+    c.ovalo(8, 3, 18, 13, a)
+    c.ovalo(30, 3, 40, 13, a)
+    c.ovalo(11, 6, 15, 10, m)
+    c.ovalo(33, 6, 37, 10, m)
+    c.ovalo(9, 5, 39, 30, a)
+    c.ovalo(15, 18, 33, 30, crema)
+    c.ojo(15, 14, "#1F4A2A")
+    c.ojo(31, 14, "#1F4A2A")
+    c.poli([(21, 18), (27, 18), (24, 22)], "#C8605A")
+    c.px(m, (24, 23), (24, 24), (21, 26), (22, 26), (23, 25), (25, 25),
+         (26, 26), (27, 26))
+    for x, y in ((20, 8), (24, 7), (28, 8), (22, 11), (26, 11), (12, 19),
+                 (36, 19), (14, 31), (33, 31), (15, 36), (32, 36), (38, 38)):
+        c.caja(x, y, x + 1, y + 1, m)
+    c.contorno("#33200F")
+    return c.img
+
+
+# --- Objetos escondidos -------------------------------------------------
+
+def pescado():
+    c = Lienzo()
+    c.poli([(33, 24), (45, 13), (45, 36)], "#2F7FB8")
+    c.poli([(17, 14), (24, 5), (31, 14)], "#2F7FB8")
+    c.ovalo(3, 11, 37, 38, "#57B4E0")
+    c.ovalo(6, 24, 32, 37, "#D7F0FA")
+    c.ojo(10, 19)
+    for x in (19, 25, 31):
+        c.d.line([(x, 19), (x + 2, 24), (x, 29)], fill="#2F7FB8", width=2)
+    c.contorno("#123A57")
+    return c.img
+
+
+def aji():
+    c = Lienzo()
+    c.poli([(12, 13), (28, 10), (37, 18), (39, 30), (45, 42), (32, 38),
+            (20, 29)], "#E23B2E")
+    c.poli([(17, 15), (26, 14), (32, 21), (33, 28), (25, 23)], "#FF8A6B")
+    c.poli([(8, 14), (14, 8), (28, 8), (29, 13), (13, 18)], "#3FA34D")
+    c.d.line([(16, 10), (12, 3)], fill="#3FA34D", width=3)
+    c.contorno("#4F1410")
+    return c.img
+
+
+def mora():
+    c = Lienzo()
+    c.poli([(24, 13), (10, 5), (14, 13), (7, 16), (24, 18), (41, 16),
+            (34, 13), (38, 5)], "#3FA34D")
+    for x, y in ((8, 16), (18, 14), (28, 16), (11, 25), (21, 24), (28, 26),
+                 (17, 33)):
+        c.ovalo(x, y, x + 12, y + 12, "#7B2F8E")
+        c.ovalo(x + 1, y + 1, x + 10, y + 10, "#9C4BB3")
+        c.caja(x + 3, y + 3, x + 5, y + 4, "#E3B8EE")
+    c.contorno("#2E0F38")
+    return c.img
+
+
 def main():
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for dibujar in (doki, violeta, gallina, gatito, gavilan, pollito, huevo):
+    for dibujar in (doki, violeta, gallina, gatito, gavilan, pollito, huevo,
+                    serpiente, murcielago, cangrejo, zorro, condor, conejo,
+                    mono, tucan, jaguar, pescado, aji, mora):
         ruta = SALIDA / f"{dibujar.__name__}.png"
         dibujar().save(ruta, optimize=True)
         print("OK", ruta.name)

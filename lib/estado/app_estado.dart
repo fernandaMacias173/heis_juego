@@ -6,9 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../modelos/heroe.dart';
 import '../modelos/modo_acceso.dart';
+import '../modelos/mundo.dart';
 import '../modelos/sala.dart';
 import '../servicios/guia_service.dart';
 import '../servicios/sala_service.dart';
+import 'progreso.dart';
 
 /// Estado global: perfil, héroe elegido y sala actual.
 class AppEstado extends ChangeNotifier {
@@ -22,6 +24,15 @@ class AppEstado extends ChangeNotifier {
   String correo = '';
   Heroe heroe = Heroe.doki;
   Sala? sala;
+  Progreso progreso = const Progreso();
+
+  /// `false` hasta que alguien elige un modo por primera vez.
+  bool modoElegido = false;
+
+  bool _paredOpcional = false;
+
+  /// El peligro que avanza: fijo en Estándar, opcional en los demás.
+  bool get pared => modo.paredObligatoria || _paredOpcional;
 
   final _idJugador = '${Random().nextInt(1 << 31)}';
   StreamSubscription<Sala>? _escucha;
@@ -33,11 +44,40 @@ class AppEstado extends ChangeNotifier {
     nombre = datos.getString('nombre') ?? '';
     correo = datos.getString('correo') ?? '';
     modo = ModoAcceso.values.asNameMap()[datos.getString('modo')] ?? modo;
+    modoElegido = datos.containsKey('modo');
+    _paredOpcional = datos.getBool('pared') ?? false;
+    progreso = Progreso.deTexto(datos.getString('progreso'));
     guia.usarModo(modo);
+    // La primera vez no sabemos quién juega: la voz debe estar encendida.
+    if (!modoElegido) guia.vozActiva.value = true;
+  }
+
+  Future<void> cambiarPared(bool activa) async {
+    _paredOpcional = activa;
+    notifyListeners();
+    final datos = await SharedPreferences.getInstance();
+    await datos.setBool('pared', activa);
+  }
+
+  Future<void> guardarResultado(
+    int nivel,
+    int estrellas,
+    Map<Objeto, int> inventario,
+  ) => _guardar(progreso.conResultado(nivel, estrellas, inventario));
+
+  Future<void> elegirVentaja(Ventaja ventaja) =>
+      _guardar(progreso.conVentaja(ventaja));
+
+  Future<void> _guardar(Progreso nuevo) async {
+    progreso = nuevo;
+    notifyListeners();
+    final datos = await SharedPreferences.getInstance();
+    await datos.setString('progreso', nuevo.aTexto());
   }
 
   Future<void> elegirModo(ModoAcceso nuevo) async {
     modo = nuevo;
+    modoElegido = true;
     guia.usarModo(nuevo);
     notifyListeners();
     final datos = await SharedPreferences.getInstance();
@@ -54,7 +94,7 @@ class AppEstado extends ChangeNotifier {
     await datos.setString('correo', correo);
   }
 
-  /// El invitado no deja nada guardado.
+  /// El invitado no guarda nombre ni correo; el avance del juego sí queda.
   void entrarComoInvitado() {
     nombre = 'Invitado';
     correo = '';

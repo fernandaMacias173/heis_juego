@@ -15,6 +15,8 @@ class TarjetaOpcion extends StatelessWidget {
 
   final String titulo;
   final String detalle;
+
+  /// Texto destacado bajo el detalle.
   final String? extra;
   final Widget lateral;
   final bool elegida;
@@ -40,7 +42,7 @@ class TarjetaOpcion extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
                   lateral,

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../estado/app_estado.dart';
 import '../modelos/heroe.dart';
 import '../widgets/pantalla_base.dart';
-import '../widgets/pixel_sprite.dart';
+import '../widgets/vivo.dart';
 import 'pantalla_seleccion.dart';
 
 /// Pantalla 2. Nombre y correo, sin contraseña, o entrar como invitado.
@@ -68,9 +68,9 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              PixelSprite(Heroe.doki.sprite, lado: 96),
+              SpriteVivo(Heroe.doki.sprite, lado: 96),
               const SizedBox(width: 12),
-              PixelSprite(Heroe.violeta.sprite, lado: 96),
+              SpriteVivo(Heroe.violeta.sprite, lado: 96, fase: .4),
             ],
           ),
           const SizedBox(height: 20),

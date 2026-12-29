@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
+import '../juego/catalogo.dart';
 import '../modelos/heroe.dart';
+import '../modelos/mundo.dart';
+import '../widgets/estrellas.dart';
 import '../widgets/mapa_ecuador.dart';
 import '../widgets/pantalla_base.dart';
-import '../widgets/pixel_sprite.dart';
-import '../widgets/tarjeta_opcion.dart';
-import 'pantalla_busqueda.dart';
+import '../widgets/vivo.dart';
+import 'pantalla_juego.dart';
 
-/// Pantalla 4. El mapa es ilustrativo; los destinos son botones grandes.
+/// Pantalla 4: mapa por zonas, botón para continuar y refugios de la zona.
 class PantallaMapa extends StatefulWidget {
   const PantallaMapa({super.key});
 
@@ -18,74 +20,244 @@ class PantallaMapa extends StatefulWidget {
 
 class _PantallaMapaState extends State<PantallaMapa> {
   late final AppEstado _estado = AppScope.leer(context);
+  late int _zona = _siguiente ~/ refugiosPorZona;
 
-  static const _historia =
-      'El Gavilán Gris se llevó unos pollitos y huevos porque brillaban muy '
-      'bonito, y ya no recuerda dónde los guardó. Empieza por Manabí.';
+  /// Primer nivel sin estrellas; con todo completo, el último.
+  int get _siguiente {
+    for (var n = 0; n < totalNiveles; n++) {
+      if (_estado.progreso.estrellasDe(n) == 0) return n;
+    }
+    return totalNiveles - 1;
+  }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _estado.guia.decir(_historia),
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _estado.guia.decir(
+        'Mapa de Ecuador. Llevas ${_estado.progreso.total} de '
+        '${totalNiveles * 3} estrellas. Sigue '
+        '${refugioDe(_siguiente).nombre}, en ${zonaDe(_siguiente).nombre}.',
+      );
+    });
+  }
+
+  void _elegirZona(int zona) {
+    setState(() => _zona = zona);
+    _estado.guia.vibrar(1);
+    _estado.guia.decir(
+      '${zonas[zona].nombre}, ${zonas[zona].provincia}. '
+      '${zonas[zona].historia}',
     );
   }
 
-  void _tocar(Region region) {
-    if (!region.abierta) {
+  Future<void> _jugar(int nivel) async {
+    if (!_estado.progreso.abierto(nivel)) {
       _estado.guia.vibrar(1);
-      _estado.guia.decir('${region.nombre} estará disponible pronto.');
+      avisar(
+        context,
+        'Primero completa ${refugioDe(nivel - 1).nombre} con al menos una '
+        'estrella.',
+      );
       return;
     }
     _estado.guia.vibrar(2);
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const PantallaBusqueda()));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => PantallaJuego(nivel: nivel)),
+    );
+    if (mounted) setState(() => _zona = _siguiente ~/ refugiosPorZona);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colores = Theme.of(context).colorScheme;
     return PantallaBase(
       titulo: 'Mapa de Ecuador',
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: MapaEcuador(
-                contraste: _estado.modo.altoContraste,
-                heroe: _estado.heroe.sprite,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Row(
-            children: [
-              PixelSprite(Sprites.gavilan, lado: 64),
-              SizedBox(width: 12),
-              Expanded(child: Text(_historia, style: TextStyle(fontSize: 16))),
-            ],
-          ),
-          const SizedBox(height: 16),
-          for (final region in Region.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: TarjetaOpcion(
-                titulo: region.nombre,
-                detalle: region.detalle,
-                extra: region.abierta ? 'Toca para explorar' : 'Próximamente',
-                elegida: false,
-                lateral: Icon(
-                  region.abierta ? region.icono : Icons.lock,
-                  size: 44,
-                  color: colores.primary,
+      anchoMaximo: 1000,
+      child: LayoutBuilder(
+        builder: (context, espacio) {
+          final mapa = MapaEcuador(
+            contraste: _estado.modo.altoContraste,
+            heroe: _estado.heroe.sprite,
+            progreso: AppScope.of(context).progreso,
+            zonaActual: _siguiente ~/ refugiosPorZona,
+            zonaElegida: _zona,
+            onZona: _elegirZona,
+          );
+          if (espacio.maxWidth >= 760) {
+            return Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Center(child: mapa),
+                  ),
                 ),
-                onTap: () => _tocar(region),
+                SizedBox(
+                  width: 420,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: _panel(),
+                  ),
+                ),
+              ],
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: mapa,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _panel(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _panel() {
+    final colores = Theme.of(context).colorScheme;
+    final progreso = AppScope.of(context).progreso;
+    final zona = zonas[_zona];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Vivo(
+          balanceo: 0,
+          respiro: .03,
+          child: FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(64, 72)),
+            onPressed: () => _jugar(_siguiente),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.play_arrow_rounded, size: 40),
+                const SizedBox(width: 8),
+                Flexible(child: Text('Jugar: ${refugioDe(_siguiente).nombre}')),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            SpriteVivo(zona.animal.sprite, lado: 64),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      zona.nombre,
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${zona.region.nombre} · ${zona.provincia}',
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: colores.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
-        ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        for (var i = 0; i < refugiosPorZona; i++)
+          _filaRefugio(_zona * refugiosPorZona + i, progreso.abierto),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const SpriteVivo(Sprites.gavilan, lado: 56, fase: .5),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(zona.historia, style: const TextStyle(fontSize: 16)),
+            ),
+          ],
+        ),
+        if (!_estado.modo.paredObligatoria)
+          SwitchListTile(
+            contentPadding: const EdgeInsets.only(top: 8),
+            title: const Text('Peligro que avanza'),
+            subtitle: const Text('Más emoción: hay que moverse a tiempo'),
+            value: AppScope.of(context).pared,
+            onChanged: (v) {
+              _estado.cambiarPared(v);
+              _estado.guia.decir(
+                'Peligro que avanza ${v ? 'activado' : 'desactivado'}.',
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _filaRefugio(int nivel, bool Function(int) abierto) {
+    final colores = Theme.of(context).colorScheme;
+    final libre = abierto(nivel);
+    final refugio = refugioDe(nivel);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          label: libre ? null : 'Bloqueado',
+          child: Material(
+            color: colores.surfaceContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: nivel == _siguiente ? colores.primary : colores.outline,
+                width: nivel == _siguiente ? 3 : 1,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _jugar(nivel),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(
+                      libre
+                          ? switch (refugio.tipo) {
+                              TipoRefugio.sendero => Icons.hiking,
+                              TipoRefugio.quebrada => Icons.water,
+                              TipoRefugio.cueva => Icons.dark_mode,
+                            }
+                          : Icons.lock,
+                      size: 30,
+                      color: libre ? colores.primary : colores.outline,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        refugio.nombre,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Estrellas(_estado.progreso.estrellasDe(nivel)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

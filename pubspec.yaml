@@ -38,6 +38,7 @@ dependencies:
   flutter_tts: ^4.2.5
   shared_preferences: ^2.5.6
   web: ^1.1.2
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +71,19 @@ flutter:
     - assets/images/personajes/gavilan.png
     - assets/images/personajes/pollito.png
     - assets/images/personajes/huevo.png
+    - assets/images/personajes/serpiente.png
+    - assets/images/personajes/murcielago.png
+    - assets/images/personajes/cangrejo.png
+    - assets/images/personajes/zorro.png
+    - assets/images/personajes/condor.png
+    - assets/images/personajes/conejo.png
+    - assets/images/personajes/mono.png
+    - assets/images/personajes/tucan.png
+    - assets/images/personajes/jaguar.png
+    - assets/images/personajes/pescado.png
+    - assets/images/personajes/aji.png
+    - assets/images/personajes/mora.png
+    - assets/sonidos/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -12,20 +12,31 @@ flutter run --release -d <id>
 flutter build apk --release --target-platform android-arm64,android-arm
 ```
 
-## Pruebas y sprites
+## Pruebas y recursos
 
 ```
 flutter test
 python tools/generar_sprites.py   # requiere Pillow
+python tools/generar_sonidos.py
 ```
 
 ## Estructura de lib/
 
-- `juego/`: reglas del minijuego, sin interfaz
-- `modelos/`: modos de accesibilidad, héroes y sala
-- `servicios/`: voz, vibración, subtítulos y salas
-- `estado/`: perfil y sala actual
+- `juego/partida.dart`: motor único del minijuego, sin interfaz
+- `juego/catalogo.dart`: los 27 niveles, solo datos
+- `modelos/`: modos, héroes, regiones, animales, objetos y sala
+- `servicios/`: voz, efectos, vibración, subtítulos y salas
+- `estado/`: perfil, progreso y sala actual
 - `pantallas/`, `widgets/`, `tema/`: interfaz
+
+Para cambiar un nivel, edita su mapa en `catalogo.dart` y ejecuta
+`flutter test test/catalogo_test.dart`: comprueba que se pueda completar.
+La dificultad de cada modo está en `Reglas.para`, en `partida.dart`.
+
+## Teclado en Chrome
+
+Flechas: mover. A: atacar. H: habilidad. 1, 2, 3: objetos. P: pausa.
+D: dónde estoy.
 
 ## Multijugador
 

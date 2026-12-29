@@ -1,45 +1,88 @@
+import 'dart:math';
+import 'dart:ui' show PathMetric;
+
 import 'package:material_ui/material_ui.dart';
 
-import 'pixel_sprite.dart';
+import '../estado/progreso.dart';
+import '../juego/catalogo.dart';
+import 'vivo.dart';
 
-enum Region {
-  manabi('Manabí', 'Cascadas y riachuelos', Icons.water, abierta: true),
-  sierra('Sierra', 'Montañas y volcanes', Icons.terrain),
-  amazonia('Amazonía', 'Selva y ríos gigantes', Icons.forest);
-
-  const Region(this.nombre, this.detalle, this.icono, {this.abierta = false});
-
-  final String nombre;
-  final String detalle;
-  final IconData icono;
-  final bool abierta;
-}
-
-/// Mapa simplificado del Ecuador continental con el héroe sobre Manabí.
-class MapaEcuador extends StatelessWidget {
-  const MapaEcuador({super.key, required this.contraste, required this.heroe});
+/// Mapa vivo del Ecuador continental. La tierra se pinta una sola vez; olas,
+/// nubes y camino van en otra capa liviana.
+class MapaEcuador extends StatefulWidget {
+  const MapaEcuador({
+    super.key,
+    required this.contraste,
+    required this.heroe,
+    required this.progreso,
+    required this.zonaActual,
+    required this.zonaElegida,
+    required this.onZona,
+  });
 
   final bool contraste;
   final String heroe;
+  final Progreso progreso;
+  final int zonaActual;
+  final int zonaElegida;
+  final ValueChanged<int> onZona;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
+  State<MapaEcuador> createState() => _MapaEcuadorState();
+}
+
+class _MapaEcuadorState extends State<MapaEcuador>
+    with SingleTickerProviderStateMixin {
+  late final _tiempo = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 60),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _tiempo.stop();
+    } else if (!_tiempo.isAnimating) {
+      _tiempo.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tiempo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
     child: AspectRatio(
       aspectRatio: _PintorMapa.anchoGrados / _PintorMapa.altoGrados,
       child: LayoutBuilder(
         builder: (context, espacio) {
-          final manabi = _PintorMapa.punto(-80.1, -0.85, espacio.biggest);
+          final s = espacio.biggest;
+          final heroe = _centro(widget.zonaActual, s);
           return Stack(
+            fit: StackFit.expand,
             children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(painter: _PintorMapa(contraste)),
+              RepaintBoundary(
+                child: CustomPaint(painter: _PintorMapa(widget.contraste)),
+              ),
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: _PintorVida(
+                    _tiempo,
+                    widget.contraste,
+                    widget.zonaActual,
+                  ),
                 ),
               ),
+              for (var z = 0; z < zonas.length; z++) _nodo(context, z, s),
               Positioned(
-                left: manabi.dx - 28,
-                top: manabi.dy - 28,
-                child: PixelSprite(heroe, lado: 56),
+                left: heroe.dx - 26,
+                top: heroe.dy - 68,
+                child: IgnorePointer(child: SpriteVivo(widget.heroe, lado: 52)),
               ),
             ],
           );
@@ -47,6 +90,194 @@ class MapaEcuador extends StatelessWidget {
       ),
     ),
   );
+
+  static Offset _centro(int zona, Size s) =>
+      _PintorMapa.punto(zonas[zona].lon, zonas[zona].lat, s);
+
+  /// Botón redondo con el número de la zona y sus estrellas.
+  Widget _nodo(BuildContext context, int z, Size s) {
+    final colores = Theme.of(context).colorScheme;
+    final c = _centro(z, s);
+    final abierta = widget.progreso.abierto(z * refugiosPorZona);
+    final elegida = z == widget.zonaElegida;
+    var estrellas = 0;
+    for (var i = 0; i < refugiosPorZona; i++) {
+      estrellas += widget.progreso.estrellasDe(z * refugiosPorZona + i);
+    }
+    return Positioned(
+      left: c.dx - 26,
+      top: c.dy - 20,
+      width: 52,
+      child: Semantics(
+        button: true,
+        selected: elegida,
+        label:
+            'Zona ${z + 1}, ${zonas[z].nombre}. '
+            '${abierta ? '$estrellas de 9 estrellas' : 'Bloqueada'}',
+        onTap: () => widget.onZona(z),
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onZona(z),
+          child: Column(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: abierta ? colores.primary : colores.surfaceContainer,
+                  border: Border.all(
+                    color: elegida ? colores.onSurface : colores.outline,
+                    width: elegida ? 4 : 2,
+                  ),
+                ),
+                child: abierta
+                    ? Text(
+                        '${z + 1}',
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: colores.onPrimary,
+                        ),
+                      )
+                    : Icon(Icons.lock, size: 18, color: colores.onSurface),
+              ),
+              if (abierta)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: colores.surfaceContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '★ $estrellas/9',
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: colores.onSurface,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Olas, camino punteado y nubes.
+class _PintorVida extends CustomPainter {
+  _PintorVida(this.tiempo, this.contraste, this.zonaActual)
+    : super(repaint: tiempo);
+
+  final Animation<double> tiempo;
+  final bool contraste;
+  final int zonaActual;
+  List<PathMetric>? _tramos;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    // Vueltas enteras por ciclo, para que al repetir no haya saltos.
+    final t = tiempo.value * 2 * pi;
+    final ola = Paint()
+      ..color = contraste ? const Color(0xFF9CC9FF) : Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.5;
+    final u = s.width / 40;
+    for (final (i, (x, y)) in const [
+      (.05, .12),
+      (.13, .2),
+      (.03, .36),
+      (.04, .72),
+      (.12, .82),
+      (.05, .92),
+    ].indexed) {
+      final o = Offset(
+        x * s.width + sin(t * 10 + i) * u * .6,
+        y * s.height + cos(t * 10 + i * 2) * u * .3,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(o.dx - 1.6 * u, o.dy)
+          ..relativeQuadraticBezierTo(.8 * u, -u, 1.6 * u, 0)
+          ..relativeQuadraticBezierTo(.8 * u, u, 1.6 * u, 0),
+        ola,
+      );
+    }
+
+    // Camino Costa -> Sierra -> Amazonía: sólido lo recorrido, puntos lo demás.
+    _tramos ??= [for (var z = 0; z + 1 < zonas.length; z++) _tramo(z, s)];
+    final recorrido = Paint()
+      ..color = contraste ? const Color(0xFFFFD93B) : const Color(0xFF5E1A78)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    final puntos = Paint()
+      ..color = contraste ? Colors.white : const Color(0xFF231530);
+    for (final (z, m) in _tramos!.indexed) {
+      if (z < zonaActual) {
+        canvas.drawPath(
+          m.extractPath(0, m.length),
+          recorrido..style = PaintingStyle.stroke,
+        );
+      } else {
+        for (var d = 0.0; d < m.length; d += 9) {
+          canvas.drawCircle(m.getTangentForOffset(d)!.position, 2, puntos);
+        }
+      }
+    }
+
+    final nube = Paint()
+      ..color = (contraste ? const Color(0xFF9CC9FF) : Colors.white).withValues(
+        alpha: contraste ? .22 : .6,
+      );
+    for (final (inicio, y, tam, vueltas) in const [
+      (.1, .06, 1.0, 1),
+      (.6, .74, 1.25, 1),
+      (.85, .45, .8, 2),
+    ]) {
+      final x = ((inicio + tiempo.value * vueltas) % 1 * 1.5 - .25) * s.width;
+      final o = Offset(x, y * s.height);
+      canvas.drawPath(
+        Path()
+          ..addOval(Rect.fromCircle(center: o, radius: 1.7 * u * tam))
+          ..addOval(
+            Rect.fromCircle(
+              center: o + Offset(2 * u * tam, .5 * u * tam),
+              radius: 1.3 * u * tam,
+            ),
+          )
+          ..addOval(
+            Rect.fromCircle(
+              center: o + Offset(-2 * u * tam, .5 * u * tam),
+              radius: 1.2 * u * tam,
+            ),
+          ),
+        nube,
+      );
+    }
+  }
+
+  static PathMetric _tramo(int z, Size s) {
+    final a = _PintorMapa.punto(zonas[z].lon, zonas[z].lat, s);
+    final b = _PintorMapa.punto(zonas[z + 1].lon, zonas[z + 1].lat, s);
+    final medio =
+        Offset.lerp(a, b, .5)! + Offset(b.dy - a.dy, a.dx - b.dx) * .12;
+    return (Path()
+          ..moveTo(a.dx, a.dy)
+          ..quadraticBezierTo(medio.dx, medio.dy, b.dx, b.dy))
+        .computeMetrics()
+        .first;
+  }
+
+  @override
+  bool shouldRepaint(_PintorVida a) =>
+      a.contraste != contraste || a.zonaActual != zonaActual;
 }
 
 class _PintorMapa extends CustomPainter {
@@ -127,6 +358,12 @@ class _PintorMapa extends CustomPainter {
             const Color(0xFF7CC47A),
             const Color(0xFF231530),
           );
+    // El océano llena todo el fondo.
+    canvas.drawRect(
+      Offset.zero & s,
+      Paint()
+        ..color = contraste ? const Color(0xFF0B1026) : const Color(0xFF7CCBE3),
+    );
     final pais = _trazo(_contorno, s);
     final linea = Paint()
       ..color = tinta
@@ -148,7 +385,7 @@ class _PintorMapa extends CustomPainter {
 
     // Cada región tiene su textura para no depender del color.
     final u = s.width / 40;
-    for (final (x, y) in [(-79.5, 0.4), (-79.6, -1.8), (-79.5, -0.6)]) {
+    for (final (x, y) in const [(-79.4, 0.6), (-79.6, -1.2), (-79.4, -2.1)]) {
       final o = punto(x, y, s);
       canvas.drawPath(
         Path()
@@ -158,12 +395,11 @@ class _PintorMapa extends CustomPainter {
         linea,
       );
     }
-    for (final (x, y) in [
-      (-78.3, 0.4),
-      (-78.5, -0.7),
-      (-78.7, -1.7),
-      (-78.9, -2.8),
-      (-79.3, -4.0),
+    for (final (x, y) in const [
+      (-78.45, -1.0),
+      (-78.75, -2.6),
+      (-79.1, -3.4),
+      (-79.4, -4.2),
     ]) {
       final o = punto(x, y, s);
       canvas.drawPath(
@@ -174,12 +410,12 @@ class _PintorMapa extends CustomPainter {
         linea,
       );
     }
-    for (final (x, y) in [
-      (-77.0, -0.3),
-      (-76.0, -0.5),
-      (-77.2, -1.4),
-      (-76.2, -1.5),
-      (-77.4, -2.4),
+    for (final (x, y) in const [
+      (-76.6, -0.1),
+      (-75.7, -0.35),
+      (-76.5, -1.5),
+      (-75.9, -1.75),
+      (-77.8, -2.6),
     ]) {
       final o = punto(x, y, s);
       canvas.drawCircle(o.translate(0, -u), 1.3 * u, linea);

@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../juego/busqueda.dart';
+import '../juego/partida.dart';
 
 /// Cada nivel de calor tiene una forma propia: cuadrado, rombo, triángulo,
 /// hexágono y estrella. El color solo refuerza. La escala va de azul a
