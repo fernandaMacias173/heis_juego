@@ -83,6 +83,18 @@ flutter:
     - assets/images/personajes/pescado.png
     - assets/images/personajes/aji.png
     - assets/images/personajes/mora.png
+    - assets/images/personajes/pluma.png
+    - assets/images/personajes/huesito.png
+    - assets/images/personajes/cascaron.png
+    - assets/images/personajes/garrita.png
+    - assets/images/personajes/moneda.png
+    - assets/images/personajes/chullo.png
+    - assets/images/personajes/sombrero.png
+    - assets/images/personajes/corona.png
+    - assets/images/personajes/lazo.png
+    - assets/images/personajes/bufanda.png
+    - assets/images/personajes/panuelo.png
+    - assets/images/personajes/collar.png
     - assets/sonidos/
 
   # To add assets to your application, add an assets section, like this:

@@ -4,13 +4,23 @@ import '../estado/app_estado.dart';
 
 /// Comunica un aviso que no puede perderse: por la guía y, si el modo no
 /// muestra subtítulos, también en un mensaje breve en pantalla.
-void avisar(BuildContext context, String texto) {
+/// Con [corto] se lee [texto] entero, pero en pantalla solo sale lo esencial.
+void avisar(BuildContext context, String texto, {String? corto}) {
   final estado = AppScope.leer(context);
   estado.guia.decir(texto);
   if (estado.modo.subtitulos) return;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(texto)));
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 2600),
+        content: Text(
+          corto ?? texto,
+          textScaler: MediaQuery.textScalerOf(context)
+              .clamp(maxScaleFactor: 1.5),
+        ),
+      ),
+    );
 }
 
 /// Marco común: título, botones de voz y efectos, y subtítulos si el modo los

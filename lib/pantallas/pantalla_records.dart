@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
+import '../estado/progreso.dart';
 import '../estado/records.dart';
 import '../juego/catalogo.dart';
 import '../modelos/mundo.dart';
@@ -23,8 +24,8 @@ class _PantallaRecordsState extends State<PantallaRecords> {
       if (!mounted) return;
       final estado = AppScope.leer(context);
       estado.guia.decir(
-        'Récords de ${estado.nombre}: '
-        '${estado.records.total(estado.nombre)} puntos en total.',
+        'Récords de ${estado.perfil}: '
+        '${estado.records.total(estado.perfil)} puntos en total.',
       );
     });
   }
@@ -33,7 +34,7 @@ class _PantallaRecordsState extends State<PantallaRecords> {
   Widget build(BuildContext context) {
     final estado = AppScope.of(context);
     final records = estado.records;
-    final yo = estado.nombre;
+    final yo = estado.perfil;
     final enSala = {...?estado.sala?.jugadores.map((j) => j.nombre)};
     final perfiles = records.perfiles;
     return PantallaBase(
@@ -54,6 +55,17 @@ class _PantallaRecordsState extends State<PantallaRecords> {
               detalle: enSala.contains(perfil) ? 'En tu sala' : null,
               valor: '${records.total(perfil)} pts',
               destacada: perfil == yo,
+            ),
+          _titulo('Logros'),
+          for (final l in Logro.values)
+            _fila(
+              lateral: estado.progreso.logros.contains(l) ? '✓' : '',
+              titulo: l.nombre,
+              detalle: l.meta,
+              valor: estado.progreso.logros.contains(l)
+                  ? '¡Listo!'
+                  : '+${l.premio} monedas',
+              destacada: estado.progreso.logros.contains(l),
             ),
           for (final region in Region.values) ...[
             _titulo(region.nombre),

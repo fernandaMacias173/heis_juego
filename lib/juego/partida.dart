@@ -3,6 +3,7 @@ import 'dart:math';
 import '../modelos/heroe.dart';
 import '../modelos/modo_acceso.dart';
 import '../modelos/mundo.dart';
+import '../modelos/tienda.dart';
 
 /// Motor único del juego: recibe datos (zona + refugio) y reglas, y no sabe
 /// nada de la interfaz. El tiempo entra por [Partida.avanzar], así que se
@@ -103,6 +104,7 @@ enum Evento {
   informe,
   tesoro,
   objeto,
+  moneda,
   poder,
   onda,
   escudo,
@@ -163,6 +165,7 @@ class Partida {
     required this.reglas,
     this.ventaja,
     Map<Objeto, int> inventario = const {},
+    this.especiales = 0,
     Random? azar,
   }) : inventario = {...inventario},
        energiaMaxima = reglas.energia + (ventaja == Ventaja.energia ? 1 : 0),
@@ -223,6 +226,19 @@ class Partida {
   final tesoros = <Casilla>{};
   final objetos = <Casilla, Objeto>{};
 
+  /// Moneditas, casi siempre dentro de arbustos o en rincones.
+  final monedas = <Casilla>{};
+  int monedasHalladas = 0;
+
+  /// Dónde está el objeto especial del héroe, si en este refugio hay uno.
+  Casilla? dondeEspecial;
+
+  /// Cuántos objetos especiales lleva.
+  int especiales;
+
+  /// Escondites marcados por el huesito de Doki.
+  final marcadas = <Casilla>{};
+
   /// Rastro de pistas; se borra al encontrar un tesoro porque ya no sirve.
   final visitadas = <Casilla, Calor>{};
 
@@ -253,6 +269,8 @@ class Partida {
   int _invulnerable = 0;
   late Map<Casilla, int> _pasos;
   late Map<Casilla, int> _pasosPuerta;
+
+  Especial get especial => Especial.de(heroe);
 
   int get columnas => _terreno.first.length;
   int get filas => _terreno.length;
@@ -367,6 +385,121 @@ class Partida {
     return sucesos;
   }
 
+  /// Usa el objeto especial del héroe. Si no sirve de nada, no se gasta.
+  List<Suceso> usarEspecial() {
+    if (terminada) return const [];
+    if (especiales == 0) {
+      return _informe(
+        'No te queda: ${especial.nombre}. Hay en los refugios y en la tienda.',
+      );
+    }
+    final sucesos = switch (especial) {
+      Especial.huesito => _olfatear(),
+      Especial.pluma => _sobrevolar(),
+      Especial.cascaron => _empujon(),
+      Especial.garrita => _romperAlrededor(),
+    };
+    if (sucesos.any((s) => s.evento != Evento.informe)) especiales--;
+    return sucesos;
+  }
+
+  List<Suceso> _olfatear() {
+    final distancias = _medir({posicion});
+    final huevos = tesoros.toList()
+      ..sort((a, b) => (distancias[a] ?? 99).compareTo(distancias[b] ?? 99));
+    final nuevas = {
+      ...huevos.take(1),
+      ...objetos.keys,
+      ...monedas,
+      ?dondeEspecial,
+    }.difference(marcadas);
+    if (nuevas.isEmpty) {
+      return _informe('No queda nada escondido por olfatear.');
+    }
+    marcadas.addAll(nuevas);
+    return [
+      Suceso(Evento.poder, '¡Snif, snif! ${_describirMarcas()}', posicion),
+    ];
+  }
+
+  String _describirMarcas() {
+    String lugar(Casilla c) => 'fila ${c.y + 1}, columna ${c.x + 1}';
+    return [
+      for (final c in marcadas)
+        if (tesoros.contains(c))
+          'Huevo o pollito en ${lugar(c)}.'
+        else if (monedas.contains(c))
+          'Moneda en ${lugar(c)}.'
+        else if (objetos[c] case final o?)
+          '${o.nombre} en ${lugar(c)}.'
+        else if (c == dondeEspecial)
+          '${especial.nombre} en ${lugar(c)}.',
+    ].join(' ');
+  }
+
+  /// Aterriza en la primera casilla libre detrás de lo que estorba.
+  List<Suceso> _sobrevolar() {
+    if (libre(mirando.desde(posicion))) {
+      return _informe('No hay nada que sobrevolar ${mirando.texto}.');
+    }
+    for (var i = 2; _dentro(mirando.desde(posicion, i)); i++) {
+      final destino = mirando.desde(posicion, i);
+      if (!libre(destino) || _chocaCon(destino)) continue;
+      final origen = posicion;
+      final hallazgos = _pisar(destino);
+      return [
+        Suceso(Evento.poder, '¡Vuelo alto! ${calor.frase}', origen),
+        ...hallazgos,
+      ];
+    }
+    return _informe('No hay dónde aterrizar ${mirando.texto}.');
+  }
+
+  List<Suceso> _empujon() {
+    final a = animal;
+    final cerca = a != null && _distancia(a.posicion, posicion) <= 3;
+    if (!cerca && escudo) return _ponerEscudo();
+    escudo = true;
+    final sucesos = [Suceso(Evento.escudo, '¡Cascarón protector!', posicion)];
+    if (cerca) {
+      final dx = a.posicion.x - posicion.x;
+      final dy = a.posicion.y - posicion.y;
+      final lejos = dx.abs() > dy.abs()
+          ? (dx > 0 ? Direccion.derecha : Direccion.izquierda)
+          : (dy > 0 ? Direccion.abajo : Direccion.arriba);
+      for (var i = 0; i < 3; i++) {
+        final c = lejos.desde(a.posicion);
+        if (!libre(c) || c == puerta) break;
+        a.posicion = c;
+      }
+      sucesos.add(_marear());
+    }
+    return sucesos;
+  }
+
+  List<Suceso> _romperAlrededor() {
+    var rotas = 0;
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        final c = Casilla(posicion.x + x, posicion.y + y);
+        if (_dentro(c) && !cubierta(c) && terrenoEn(c) == Terreno.obstaculo) {
+          _terreno[c.y][c.x] = Terreno.camino;
+          rotas++;
+        }
+      }
+    }
+    if (rotas == 0) return _informe('No tienes piedras alrededor.');
+    _recalcular();
+    return [
+      Suceso(
+        Evento.poder,
+        '¡Rompepiedras! ${rotas == 1 ? 'Se abrió un paso' : 'Se abrieron '
+                  '$rotas pasos'}.',
+        posicion,
+      ),
+    ];
+  }
+
   /// Describe el lugar: posición, pista, salidas, animal y puerta.
   String describir() {
     final salidas = [
@@ -377,9 +510,10 @@ class Partida {
               : d.texto,
     ];
     return '$textoPosicion ${escondido ? 'Estás en un arbusto. ' : ''}'
-        '${calor.frase} '
-        'Puedes ir ${salidas.join(', ')}. ${_dondeAnimal()} '
-        'La puerta está en la fila ${puerta.y + 1}, columna ${puerta.x + 1}.';
+            '${calor.frase} '
+            'Puedes ir ${salidas.join(', ')}. ${_dondeAnimal()} '
+            'La puerta está en la fila ${puerta.y + 1}, columna ${puerta.x + 1}. ${_describirMarcas()}'
+        .trimRight();
   }
 
   String get textoPosicion =>
@@ -532,6 +666,9 @@ class Partida {
     final region = zona.region;
     tesoros.removeWhere(cubierta);
     objetos.removeWhere((c, _) => cubierta(c));
+    monedas.removeWhere(cubierta);
+    marcadas.removeWhere(cubierta);
+    if (dondeEspecial case final c? when cubierta(c)) dondeEspecial = null;
 
     final a = animal;
     if (a != null) {
@@ -741,6 +878,22 @@ class Partida {
         ),
       );
     }
+    marcadas.remove(c);
+    if (monedas.remove(c)) {
+      monedasHalladas++;
+      sucesos.add(Suceso(Evento.moneda, '¡Una monedita!', c));
+    }
+    if (c == dondeEspecial) {
+      dondeEspecial = null;
+      especiales++;
+      sucesos.add(
+        Suceso(
+          Evento.objeto,
+          '¡${especial.nombre}! ${especial.poder}: ${especial.efecto}.',
+          c,
+        ),
+      );
+    }
     final objeto = objetos.remove(c);
     if (objeto != null) {
       objetosRecogidos++;
@@ -808,6 +961,18 @@ class Partida {
     for (var i = 0; i < 2; i++) {
       objetos[lugares[i]] = tipos[i];
     }
+    lugares.removeWhere(objetos.containsKey);
+    // El objeto especial sale en la mitad de las partidas, más o menos.
+    if (azar.nextBool() && lugares.length > 3) {
+      dondeEspecial = lugares.removeLast();
+    }
+    int rincon(Casilla c) => terrenoEn(c) == Terreno.arbusto
+        ? 0
+        : Direccion.values.where((d) => !libre(d.desde(c))).length >= 2
+        ? 1
+        : 2;
+    lugares.sort((a, b) => rincon(a).compareTo(rincon(b)));
+    monedas.addAll(lugares.take(1 + azar.nextInt(3)));
   }
 
   void _recalcular() {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show PathMetric;
 
@@ -5,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estado/progreso.dart';
 import '../juego/catalogo.dart';
-import 'vivo.dart';
+import '../modelos/heroe.dart';
+import 'heroe_vestido.dart';
+import 'tocable.dart';
 
 /// Mapa vivo del Ecuador continental. La tierra se pinta una sola vez; olas,
 /// nubes y camino van en otra capa liviana.
@@ -21,7 +24,7 @@ class MapaEcuador extends StatefulWidget {
   });
 
   final bool contraste;
-  final String heroe;
+  final Heroe heroe;
   final Progreso progreso;
   final int zonaActual;
   final int zonaElegida;
@@ -38,6 +41,19 @@ class _MapaEcuadorState extends State<MapaEcuador>
     duration: const Duration(seconds: 60),
   );
 
+  /// Zona cuyo animal está saludando.
+  int? _saludo;
+  Timer? _callar;
+
+  void _tocarZona(int z) {
+    setState(() => _saludo = z);
+    _callar?.cancel();
+    _callar = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted) setState(() => _saludo = null);
+    });
+    widget.onZona(z);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -50,6 +66,7 @@ class _MapaEcuadorState extends State<MapaEcuador>
 
   @override
   void dispose() {
+    _callar?.cancel();
     _tiempo.dispose();
     super.dispose();
   }
@@ -82,8 +99,11 @@ class _MapaEcuadorState extends State<MapaEcuador>
               Positioned(
                 left: heroe.dx - 26,
                 top: heroe.dy - 68,
-                child: IgnorePointer(child: SpriteVivo(widget.heroe, lado: 52)),
+                child: IgnorePointer(
+                  child: HeroeVestido(widget.heroe, lado: 52),
+                ),
               ),
+              if (_saludo case final z?) _globo(z, s),
             ],
           );
         },
@@ -93,6 +113,24 @@ class _MapaEcuadorState extends State<MapaEcuador>
 
   static Offset _centro(int zona, Size s) =>
       _PintorMapa.punto(zonas[zona].lon, zonas[zona].lat, s);
+
+  /// Saludo del animal, sin salirse del mapa.
+  Widget _globo(int z, Size s) {
+    final c = _centro(z, s);
+    return Positioned(
+      left: 4,
+      right: 4,
+      top: max(4, c.dy - 58),
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: Align(
+            alignment: Alignment((c.dx / s.width * 2 - 1).clamp(-1, 1), 0),
+            child: Globito(zonas[z].animal.saludo),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Botón redondo con el número de la zona y sus estrellas.
   Widget _nodo(BuildContext context, int z, Size s) {
@@ -114,11 +152,10 @@ class _MapaEcuadorState extends State<MapaEcuador>
         label:
             'Zona ${z + 1}, ${zonas[z].nombre}. '
             '${abierta ? '$estrellas de 9 estrellas' : 'Bloqueada'}',
-        onTap: () => widget.onZona(z),
+        onTap: () => _tocarZona(z),
         excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onZona(z),
+        child: Tocable(
+          onTap: () => _tocarZona(z),
           child: Column(
             children: [
               Container(

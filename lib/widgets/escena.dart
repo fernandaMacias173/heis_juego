@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../juego/partida.dart';
 import '../modelos/heroe.dart';
 import '../modelos/mundo.dart';
+import '../modelos/tienda.dart';
 import '../tema/paleta.dart';
 import 'banco_sprites.dart';
 import 'formas_calor.dart';
@@ -22,6 +24,7 @@ class Escena extends StatefulWidget {
     required this.visionAnimal,
     required this.ondas,
     required this.onDireccion,
+    this.ropa = const {},
   });
 
   final Partida partida;
@@ -31,6 +34,9 @@ class Escena extends StatefulWidget {
   /// Muestra las pistas sonoras como anillos.
   final bool ondas;
   final ValueChanged<Direccion> onDireccion;
+
+  /// Lo que lleva puesto el héroe.
+  final Set<Prenda> ropa;
 
   @override
   State<Escena> createState() => EscenaState();
@@ -47,6 +53,9 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
   );
   late var _pared = _Actor(Casilla(0, widget.partida.filaPared));
   Timer? _limpieza;
+
+  /// Momento en que se rozó cada arbusto.
+  final _rozados = <Casilla, double>{};
   bool _quieto = false;
 
   double get _ahora => _reloj.elapsedMicroseconds / 1e6;
@@ -66,6 +75,7 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
     // El vaivén en reposo se ve igual a 30 cuadros; a 60 solo en movimiento.
     final activo =
         _efectos.isNotEmpty ||
+        _rozados.isNotEmpty ||
         _heroe.enMovimiento(_ahora) ||
         _animal.enMovimiento(_ahora) ||
         _pared.enMovimiento(_ahora);
@@ -81,6 +91,7 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
       _animal = _Actor(p.animal?.posicion ?? p.posicion);
       _pared = _Actor(Casilla(0, p.filaPared));
       _efectos.clear();
+      _rozados.clear();
     }
     sincronizar();
   }
@@ -88,11 +99,26 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
   /// Lleva a los actores a donde dice la partida.
   void sincronizar() {
     final p = widget.partida;
+    if (_heroe.meta != p.posicion) _rozarArbustos(p);
     _heroe.irA(p.posicion, _ahora, _quieto ? 0 : .22);
     final a = p.animal;
     if (a != null) _animal.irA(a.posicion, _ahora, _quieto ? 0 : .35);
     _pared.irA(Casilla(0, p.filaPared), _ahora, _quieto ? 0 : .9);
     _tiempo.value = _ahora;
+  }
+
+  /// Mueve los arbustos por los que pasa el héroe; al entrar en uno, además
+  /// caen hojitas.
+  void _rozarArbustos(Partida p) {
+    for (final c in [
+      p.posicion,
+      for (final d in Direccion.values) d.desde(p.posicion),
+    ]) {
+      if (p.libre(c) && p.terrenoEn(c) == Terreno.arbusto && !_quieto) {
+        _rozados[c] = _ahora;
+      }
+    }
+    if (p.escondido) _agregar(_Tipo.hojas, p.posicion);
   }
 
   /// Muestra el efecto de un suceso. Nada parpadea: las formas se abren y se
@@ -102,6 +128,7 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
       Evento.paso => widget.ondas ? _Tipo.ondaCalor : _Tipo.polvo,
       Evento.tesoro => _Tipo.tesoro,
       Evento.objeto => _Tipo.brillo,
+      Evento.moneda => _Tipo.moneda,
       Evento.poder => _Tipo.poder,
       Evento.onda => _Tipo.onda,
       Evento.escudo || Evento.mareo => _Tipo.brillo,
@@ -110,8 +137,26 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
       Evento.golpe => _Tipo.golpe,
       _ => null,
     };
+    final globo = switch (s.evento) {
+      Evento.tesoro ||
+      Evento.objeto ||
+      Evento.moneda ||
+      Evento.superEfectivo => widget.partida.heroe.grito,
+      Evento.golpe => '¡Ay!',
+      Evento.alerta => '¡Uy!',
+      Evento.rastroPerdido => '¡Fiu!',
+      Evento.inmune => '¿Eh?',
+      _ => null,
+    };
+    if (globo != null) {
+      _efectos.removeWhere((e) => e.tipo == _Tipo.globo);
+      _agregar(_Tipo.globo, widget.partida.posicion, globo);
+    }
     final donde = desde ?? s.donde;
-    if (tipo == null || donde == null) return;
+    if (tipo != null && donde != null) _agregar(tipo, donde);
+  }
+
+  void _agregar(_Tipo tipo, Casilla donde, [String texto = '']) {
     _efectos.add(
       _Efecto(
         tipo,
@@ -120,6 +165,7 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
         plumas: widget.partida.heroe.tienePlumas,
         anillos: widget.partida.calor.intensidad,
         esHuevo: widget.partida.estrellas.isEven,
+        texto: texto,
       ),
     );
     _tiempo.value = _ahora;
@@ -213,6 +259,8 @@ class _Actor {
 
   static Offset _aOffset(Casilla c) => Offset(c.x.toDouble(), c.y.toDouble());
 
+  Casilla get meta => Casilla(_hasta.dx.round(), _hasta.dy.round());
+
   double _avance(double t) =>
       _duracion == 0 ? 1 : ((t - _inicio) / _duracion).clamp(0.0, 1.0);
 
@@ -248,6 +296,9 @@ enum _Tipo {
   poder,
   onda,
   golpe,
+  moneda,
+  hojas,
+  globo,
 }
 
 class _Efecto {
@@ -258,6 +309,7 @@ class _Efecto {
     required this.plumas,
     required this.anillos,
     required this.esHuevo,
+    required this.texto,
   });
 
   final _Tipo tipo;
@@ -266,10 +318,18 @@ class _Efecto {
   final bool plumas;
   final int anillos;
   final bool esHuevo;
+  final String texto;
+
+  /// Se pinta por delante del héroe.
+  bool get encima => switch (tipo) {
+    _Tipo.tesoro || _Tipo.moneda || _Tipo.hojas || _Tipo.globo => true,
+    _ => false,
+  };
 
   double get duracion => switch (tipo) {
     _Tipo.polvo => .45,
-    _Tipo.tesoro => 1.2,
+    _Tipo.tesoro || _Tipo.globo => 1.2,
+    _Tipo.moneda || _Tipo.hojas => .9,
     _ => .75,
   };
 }
@@ -314,7 +374,7 @@ class _PintorTerreno extends CustomPainter {
         canvas.drawRect(r, cuadricula);
         switch (p.terrenoEn(c)) {
           case Terreno.arbusto:
-            _arbusto(canvas, r, paleta);
+            break; // Los pinta la capa animada, porque se mueven.
           case Terreno.camino:
             _detalle(canvas, r, x * 7 + y * 13);
           case Terreno.agua:
@@ -345,7 +405,9 @@ class _PintorTerreno extends CustomPainter {
         }
         if (c == p.puerta) _puerta(canvas, r);
         final pista = p.visitadas[c];
-        if (pista != null && c != p.puerta) {
+        if (pista != null &&
+            c != p.puerta &&
+            p.terrenoEn(c) != Terreno.arbusto) {
           pintarForma(canvas, pista, r.center, l * .2);
         }
       }
@@ -357,6 +419,46 @@ class _PintorTerreno extends CustomPainter {
     if (semilla % 3 != 0) return;
     final l = r.width;
     final o = r.topLeft + Offset(l * (.2 + semilla % 5 * .12), l * .7);
+    // Cada tanto, algo propio de la región: concha, florcita o helecho.
+    if (semilla % 2 == 0 && !p.refugio.esCueva) {
+      final tono = Paint()..color = paleta.espuma.withValues(alpha: .85);
+      final borde = Paint()
+        ..color = paleta.trazo.withValues(alpha: .4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1, l * .025);
+      switch (p.zona.region) {
+        case Region.costa:
+          final concha = Rect.fromCircle(center: o, radius: l * .09);
+          canvas
+            ..drawArc(concha, pi, pi, true, tono)
+            ..drawArc(concha, pi, pi, true, borde);
+        case Region.sierra:
+          for (var i = 0; i < 5; i++) {
+            canvas.drawCircle(
+              o + Offset.fromDirection(2 * pi * i / 5, l * .055),
+              l * .035,
+              Paint()..color = const Color(0xFFFFF3C4),
+            );
+          }
+          canvas.drawCircle(o, l * .035, borde);
+        case Region.amazonia:
+          canvas.drawLine(o, o - Offset(0, l * .2), borde);
+          for (final y in const [.05, .11, .17]) {
+            canvas
+              ..drawLine(
+                o - Offset(0, l * y),
+                o - Offset(l * .08, l * (y + .04)),
+                borde,
+              )
+              ..drawLine(
+                o - Offset(0, l * y),
+                o - Offset(-l * .08, l * (y + .04)),
+                borde,
+              );
+          }
+      }
+      return;
+    }
     final pincel = Paint()
       ..color = paleta.trazo.withValues(alpha: .3)
       ..strokeWidth = max(1, l * .035)
@@ -555,11 +657,12 @@ class _PintorActores extends CustomPainter {
     final t = escena._ahora;
     final l = s.width / p.columnas;
 
+    _pintarArbustos(canvas, p, t, l);
     _pintarPeligro(canvas, s, p, t, l);
 
     escena._efectos.removeWhere((e) => !quieto && t - e.inicio > e.duracion);
     for (final e in escena._efectos) {
-      if (e.tipo != _Tipo.tesoro) _efecto(canvas, e, t, l);
+      if (!e.encima) _efecto(canvas, e, t, l);
     }
 
     final a = p.animal;
@@ -596,6 +699,7 @@ class _PintorActores extends CustomPainter {
       izquierda: escena._heroe.miraIzquierda,
       // Tras un golpe se ve translúcido, sin parpadear.
       opacidad: p.protegido ? .55 : 1,
+      ropa: escena.widget.ropa,
     );
     if (p.escondido && !escena._heroe.enMovimiento(t)) {
       _arbusto(
@@ -617,9 +721,80 @@ class _PintorActores extends CustomPainter {
     }
 
     for (final e in escena._efectos) {
-      if (e.tipo == _Tipo.tesoro) _efecto(canvas, e, t, l);
+      if (e.encima) _efecto(canvas, e, t, l);
     }
   }
+
+  /// Arbustos y, encima, lo que marcó el huesito.
+  void _pintarArbustos(Canvas canvas, Partida p, double t, double l) {
+    const duracion = .7;
+    escena._rozados.removeWhere((_, inicio) => t - inicio > duracion);
+    final aOscuras = p.refugio.esCueva && !escena.widget.visionAnimal;
+    for (var y = 0; y < p.filas; y++) {
+      for (var x = 0; x < p.columnas; x++) {
+        final c = Casilla(x, y);
+        if (p.terrenoEn(c) != Terreno.arbusto) continue;
+        if (aOscuras && !p.vistas.contains(c)) continue;
+        final r = Rect.fromLTWH(x * l, y * l, l, l);
+        final inicio = escena._rozados[c];
+        canvas.save();
+        if (inicio != null) {
+          // Dos vaivenes suaves con la base quieta.
+          final a = (t - inicio) / duracion;
+          canvas
+            ..translate(r.center.dx, r.bottom)
+            ..skew(sin(a * 4 * pi) * .16 * (1 - a), 0)
+            ..translate(-r.center.dx, -r.bottom);
+        }
+        _arbusto(canvas, r, paleta);
+        canvas.restore();
+        final pista = p.visitadas[c];
+        if (pista != null) pintarForma(canvas, pista, r.center, l * .2);
+      }
+    }
+    for (final c in p.marcadas) {
+      final centro = Offset((c.x + .5) * l, (c.y + .5) * l);
+      canvas
+        ..drawCircle(
+          centro,
+          l * .4,
+          Paint()..color = Colors.white.withValues(alpha: .85),
+        )
+        ..drawCircle(
+          centro,
+          l * .4,
+          Paint()
+            ..color = _tinta
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = l * .05,
+        );
+      final ruta = p.tesoros.contains(c)
+          ? Sprites.huevo
+          : p.monedas.contains(c)
+          ? spriteMoneda
+          : p.objetos[c]?.sprite ?? p.especial.sprite;
+      final imagen = BancoSprites.instancia.obtener(ruta);
+      if (imagen != null) {
+        _imagen(
+          canvas,
+          imagen,
+          Rect.fromCircle(center: centro, radius: l * .28),
+        );
+      }
+    }
+  }
+
+  static void _imagen(
+    Canvas canvas,
+    ui.Image imagen,
+    Rect destino, [
+    Paint? p,
+  ]) => canvas.drawImageRect(
+    imagen,
+    Rect.fromLTWH(0, 0, imagen.width.toDouble(), imagen.height.toDouble()),
+    destino,
+    p ?? (Paint()..filterQuality = FilterQuality.none),
+  );
 
   /// En la cueva oscura el animal solo se ve cerca, salvo con visión animal.
   bool _seVe(Partida p, Casilla c) =>
@@ -637,6 +812,7 @@ class _PintorActores extends CustomPainter {
     bool izquierda = false,
     double giro = 0,
     double opacidad = 1,
+    Set<Prenda> ropa = const {},
   }) {
     final base = Offset((pos.dx + .5) * l, (pos.dy + .97) * l);
     if (salto > 0) {
@@ -652,16 +828,25 @@ class _PintorActores extends CustomPainter {
       ..save()
       ..translate(base.dx, base.dy - salto * l)
       ..rotate(giro)
-      ..scale((izquierda ? -1 : 1) * (1 - respiro / 2), 1 + respiro)
-      ..drawImageRect(
-        imagen,
-        Rect.fromLTWH(0, 0, imagen.width.toDouble(), imagen.height.toDouble()),
-        Rect.fromLTWH(-l * .47, -l * .94, l * .94, l * .94),
-        Paint()
-          ..filterQuality = FilterQuality.none
-          ..color = Colors.black.withValues(alpha: opacidad),
-      )
-      ..restore();
+      ..scale((izquierda ? -1 : 1) * (1 - respiro / 2), 1 + respiro);
+    final pincel = Paint()
+      ..filterQuality = FilterQuality.none
+      ..color = Colors.black.withValues(alpha: opacidad);
+    final marco = Rect.fromLTWH(-l * .47, -l * .94, l * .94, l * .94);
+    _imagen(canvas, imagen, marco, pincel);
+    final u = marco.width / 48;
+    for (final prenda in ropa) {
+      final tela = BancoSprites.instancia.obtener(prenda.sprite);
+      if (tela == null) continue;
+      final (x, y, tam) = prenda.lugar(escena.widget.partida.heroe);
+      _imagen(
+        canvas,
+        tela,
+        Rect.fromLTWH(marco.left + x * u, marco.top + y * u, tam * u, tam * u),
+        pincel,
+      );
+    }
+    canvas.restore();
   }
 
   void _pintarPeligro(Canvas canvas, Size s, Partida p, double t, double l) {
@@ -840,6 +1025,48 @@ class _PintorActores extends CustomPainter {
         }
       case _Tipo.golpe:
         rayos(5, .25 + .2 * a, .45 + .25 * a, const Color(0xFFFF9A1F));
+      case _Tipo.moneda:
+        _sprite(
+          canvas,
+          spriteMoneda,
+          Offset(e.donde.x.toDouble(), e.donde.y - .9 * sin(a * pi / 2)),
+          l,
+          t: 0,
+          opacidad: quieto ? 1 : min(1, (1 - a) * 3),
+        );
+      case _Tipo.hojas:
+        for (var i = 0; i < 6; i++) {
+          final o =
+              centro +
+              Offset(
+                (i - 2.5) * l * (.14 + .1 * a),
+                l * (-.35 + (i.isEven ? .1 : 0) + .7 * a),
+              );
+          canvas
+            ..save()
+            ..translate(o.dx, o.dy)
+            ..rotate(i + a * 3);
+          final hoja = Rect.fromCenter(
+            center: Offset.zero,
+            width: l * .2,
+            height: l * .1,
+          );
+          canvas
+            ..drawOval(
+              hoja,
+              Paint()..color = paleta.arbusto.withValues(alpha: fuerza),
+            )
+            ..drawOval(
+              hoja,
+              Paint()
+                ..color = paleta.trazo.withValues(alpha: fuerza)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = l * .025,
+            )
+            ..restore();
+        }
+      case _Tipo.globo:
+        _globo(canvas, e.texto, t, l);
       case _Tipo.tesoro:
         rayos(10, .5 + .3 * a, .7 + .5 * a, const Color(0xFFFFD93B));
         _sprite(
@@ -851,6 +1078,48 @@ class _PintorActores extends CustomPainter {
           opacidad: quieto ? 1 : min(1, (1 - a) * 3),
         );
     }
+  }
+
+  /// Globito con la reacción del héroe, siempre dentro del tablero.
+  void _globo(Canvas canvas, String texto, double t, double l) {
+    final letras = TextPainter(
+      text: TextSpan(
+        text: texto,
+        style: TextStyle(
+          color: _tinta,
+          fontSize: l * .28,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final pos = escena._heroe.posicion(t);
+    final ancho = letras.width + l * .3, alto = letras.height + l * .12;
+    final p = escena.widget.partida;
+    final x = ((pos.dx + .5) * l - ancho / 2)
+        .clamp(2.0, max(2.0, p.columnas * l - ancho - 2))
+        .toDouble();
+    // Va por debajo, para no tapar la moneda o el huevo que sube; en la última
+    // fila no cabe y sale por arriba.
+    final y = pos.dy < p.filas - 1.2
+        ? (pos.dy + 1.03) * l
+        : pos.dy * l - alto * 1.05;
+    final marco = RRect.fromRectAndRadius(
+      Rect.fromLTWH(x, y, ancho, alto),
+      Radius.circular(l * .16),
+    );
+    canvas
+      ..drawRRect(marco, Paint()..color = Colors.white)
+      ..drawRRect(
+        marco,
+        Paint()
+          ..color = _tinta
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = l * .04,
+      );
+    letras
+      ..paint(canvas, Offset(x + l * .15, y + l * .06))
+      ..dispose();
   }
 
   /// Tres estrellas que giran despacio sobre el animal mareado.

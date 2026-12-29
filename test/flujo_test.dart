@@ -4,7 +4,10 @@ import 'package:heis_juego/estado/app_estado.dart';
 import 'package:heis_juego/estado/records.dart';
 import 'package:heis_juego/juego/partida.dart';
 import 'package:heis_juego/main.dart';
+import 'package:heis_juego/juego/catalogo.dart';
+import 'package:heis_juego/modelos/heroe.dart';
 import 'package:heis_juego/modelos/modo_acceso.dart';
+import 'package:heis_juego/modelos/tienda.dart';
 import 'package:heis_juego/servicios/guia_service.dart';
 import 'package:heis_juego/servicios/sala_service.dart';
 import 'package:heis_juego/servicios/sonido.dart';
@@ -212,6 +215,70 @@ void main() {
 
       await tocar(find.text('Récords'));
       expect(find.text('Invitado (tú)'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (letra, tamano) in [
+    (1.0, const Size(384, 800)),
+    (2.0, const Size(384, 800)),
+    (1.0, const Size(1280, 600)),
+  ]) {
+    testWidgets('tienda, regalo y cómic final (x$letra, $tamano)', (t) async {
+      final estado = await _abrir(t, letra: letra, tamano: tamano);
+      Future<void> tocar(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+        await t.pump(const Duration(seconds: 3)); // Se va el aviso.
+        await t.pumpAndSettle();
+      }
+
+      // Todo listo menos el último refugio.
+      for (var n = 0; n < totalNiveles - 1; n++) {
+        await estado.guardarResultado(n, 1, {}, {});
+      }
+      await tocar(find.text('Estándar'));
+      await tocar(find.text('Jugar como invitado'));
+      await tocar(find.text('Jugar con Doki'));
+      final antes = estado.progreso.monedas;
+      await tocar(find.textContaining('Regalo del día'));
+      expect(estado.progreso.monedas, antes + monedasRegalo);
+      expect(find.textContaining('Regalo del día: '), findsNothing);
+      await tocar(find.bySemanticsLabel('Saludar al Gavilán Gris'));
+      expect(find.text('«${frasesGavilan.first}»'), findsOneWidget);
+
+      await tocar(find.text('Tienda'));
+      await tocar(find.text('Moño rosado'));
+      expect(estado.progreso.ropaDe(Heroe.doki), {Prenda.lazo});
+      await tocar(find.widgetWithText(Tab, 'Poderes'));
+      await tocar(find.textContaining('Huesito'));
+      expect(estado.progreso.especiales[Especial.huesito], 1);
+      await tocar(find.widgetWithText(Tab, 'Nombre'));
+      await t.enterText(find.byType(TextField), 'Firulais');
+      await tocar(find.textContaining('Cambiar por'));
+      expect(estado.progreso.nombreDe(Heroe.doki), 'Firulais');
+      await tocar(find.byTooltip('Atrás'));
+
+      final ultimo = refugioDe(totalNiveles - 1).nombre;
+      await tocar(find.text('Jugar: $ultimo'));
+      await tocar(find.text('¡Empezar!'));
+      final partida = t.widget<Escena>(find.byType(Escena)).partida;
+      expect(partida.especiales, 1);
+      partida
+        ..animal = null
+        ..estrellas = 2
+        ..posicion = Direccion.abajo.desde(partida.puerta);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.pumpAndSettle();
+      expect(find.text('Todos juntos otra vez'), findsOneWidget);
+      expect(find.textContaining('Firulais, Violeta'), findsOneWidget);
+      expect(find.textContaining('Soy daltónico'), findsOneWidget);
+      await tocar(find.text('Continuar'));
+      expect(find.text('¡Completaste la aventura!'), findsOneWidget);
+      await tocar(find.text('Ir al mapa'));
+      expect(find.text('Ver el cómic final'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }

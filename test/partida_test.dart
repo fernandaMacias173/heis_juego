@@ -7,6 +7,7 @@ import 'package:heis_juego/juego/partida.dart';
 import 'package:heis_juego/modelos/heroe.dart';
 import 'package:heis_juego/modelos/modo_acceso.dart';
 import 'package:heis_juego/modelos/mundo.dart';
+import 'package:heis_juego/modelos/tienda.dart';
 
 /// Mapa abierto con el animal en la fila 3.
 const _abierto = [
@@ -48,6 +49,8 @@ Partida _partida({
     azar: Random(1),
   );
   p.objetos.clear();
+  p.monedas.clear();
+  p.dondeEspecial = null;
   return p;
 }
 
@@ -157,6 +160,91 @@ void main() {
         expect(p.animal!.mareado, o == a.debilidad, reason: donde);
       }
     }
+  });
+
+  group('objetos especiales', () {
+    const mapa = [
+      '...P...',
+      '.......',
+      'a....b.',
+      '.......',
+      '.###...',
+      '.#.#...',
+      '.###...',
+      '...S...',
+    ];
+    Partida con(Heroe h) => _partida(heroe: h, mapa: mapa)
+      ..especiales = 1
+      ..posicion = const Casilla(2, 5);
+
+    test('la garrita rompe todas las piedras de alrededor', () {
+      final p = con(Heroe.gatito);
+      expect(_hubo(p.usarEspecial(), Evento.poder), isTrue);
+      expect(p.libre(const Casilla(1, 4)), isTrue);
+      expect(p.libre(const Casilla(3, 6)), isTrue);
+      expect(p.especiales, 0);
+      p.usarEspecial();
+      expect(p.especiales, 0);
+    });
+
+    test('la plumita sobrevuela rocas y no se gasta sin motivo', () {
+      final p = con(Heroe.violeta);
+      expect(_hubo(p.usarEspecial(), Evento.poder), isTrue);
+      expect(p.posicion, const Casilla(2, 3));
+      p.especiales = 1;
+      p.usarEspecial(); // Arriba está libre: no hace falta volar.
+      expect((p.especiales, p.posicion), (1, const Casilla(2, 3)));
+    });
+
+    test('el huesito marca lo escondido', () {
+      final p = con(Heroe.doki);
+      p.monedas.add(const Casilla(0, 0));
+      p.objetos[const Casilla(6, 0)] = Objeto.aji;
+      final s = p.usarEspecial();
+      expect(p.marcadas, hasLength(3));
+      expect(s.single.texto, contains('Moneda en fila 1, columna 1'));
+      expect(p.describir(), contains('Ají en fila 1, columna 7'));
+      p.posicion = const Casilla(1, 0);
+      expect(_hubo(p.mover(Direccion.izquierda), Evento.moneda), isTrue);
+      expect((p.monedasHalladas, p.marcadas.length), (1, 2));
+    });
+
+    test('el cascarón protege y empuja al animal', () {
+      final p = con(Heroe.gallina)..posicion = const Casilla(2, 3);
+      p.animal!.posicion = const Casilla(3, 3);
+      p.usarEspecial();
+      expect(p.escudo, isTrue);
+      expect(p.animal!.posicion, const Casilla(6, 3));
+      expect(p.animal!.mareado, isTrue);
+    });
+  });
+
+  test('el progreso guarda la tienda y lee partidas antiguas', () {
+    final p = const Progreso(monedas: 9, regalo: '2026-01-02')
+        .con(
+          ropa: {Prenda.corona, Prenda.chullo, Prenda.bufanda},
+          especiales: {Especial.pluma: 2},
+          nombres: {Heroe.violeta: 'Lola'},
+          logros: {Logro.primero},
+        )
+        .conPrenda(Heroe.violeta, Prenda.corona)
+        .conPrenda(Heroe.violeta, Prenda.bufanda)
+        .conPrenda(Heroe.violeta, Prenda.chullo)
+        .conResultado(26, 2, {Objeto.mora: 1});
+    final q = Progreso.deTexto(p.aTexto());
+    expect((q.monedas, q.regalo), (9, '2026-01-02'));
+    expect(q.ropa, hasLength(3));
+    expect(q.ropaDe(Heroe.violeta), {Prenda.bufanda, Prenda.chullo});
+    expect(q.especiales[Especial.pluma], 2);
+    expect(q.nombreDe(Heroe.violeta), 'Lola');
+    expect(q.logros, {Logro.primero});
+    expect(q.estrellasDe(26), 2);
+
+    final viejo = Progreso.deTexto(
+      '{"estrellas":{"0":3},"inventario":{"aji":2},"ventaja":null}',
+    );
+    expect((viejo.estrellasDe(0), viejo.monedas), (3, 0));
+    expect(viejo.inventario[Objeto.aji], 2);
   });
 
   group('sigilo', () {

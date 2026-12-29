@@ -505,11 +505,160 @@ def mora():
     return c.img
 
 
+# --- Objetos especiales de cada héroe y moneda ----------------------------
+
+def pluma():
+    c = Lienzo()
+    c.poli([(12, 40), (10, 26), (18, 12), (34, 4), (40, 8), (38, 22),
+            (28, 34), (16, 38)], "#5FC86A")
+    c.poli([(16, 34), (22, 20), (37, 8), (36, 20), (26, 31)], "#A5E88F")
+    c.poli([(31, 6), (40, 8), (38, 17)], "#F0CF55")
+    c.d.line([(7, 45), (15, 34), (34, 11)], fill="#FFFFFF", width=2)
+    c.px("#2F7D46", (13, 27), (14, 27), (15, 28), (30, 30), (29, 30), (28, 29))
+    c.contorno("#1E3324")
+    return c.img
+
+
+def huesito():
+    c = Lienzo()
+    for x, y in ((6, 27), (12, 33), (27, 6), (33, 12)):
+        c.ovalo(x, y, x + 10, y + 10, "#FFF3DC")
+    c.poli([(13, 30), (30, 13), (36, 19), (19, 36)], "#FFF3DC")
+    c.d.line([(18, 30), (31, 17)], fill="#E3C9A0", width=2)
+    c.contorno("#5A3B22")
+    return c.img
+
+
+def cascaron():
+    c = Lienzo()
+    c.ovalo(7, 8, 40, 44, "#FFF6E3")
+    c.d.rectangle((0, 0, 47, 21), fill=(0, 0, 0, 0))
+    c.poli([(7, 26), (8, 20), (13, 25), (18, 18), (23, 25), (28, 18),
+            (33, 25), (39, 19), (40, 26)], "#FFF6E3")
+    c.poli([(17, 30), (30, 30), (30, 36), (24, 41), (17, 36)], "#D8322F")
+    c.poli([(20, 32), (24, 32), (24, 38), (20, 35)], "#F98B7B")
+    c.contorno("#4A2B1B")
+    return c.img
+
+
+def garrita():
+    c = Lienzo()
+    c.ovalo(10, 22, 37, 43, "#2A2438")
+    for x, y in ((4, 15), (14, 7), (25, 7), (35, 15)):
+        c.ovalo(x, y, x + 9, y + 12, "#2A2438")
+        c.poli([(x + 2, y + 2), (x + 4, y - 6), (x + 7, y + 2)], "#FFE98A")
+    c.ovalo(16, 27, 31, 39, "#F29CB0")
+    c.contorno("#8E82B8")
+    return c.img
+
+
+def moneda():
+    c = Lienzo()
+    c.ovalo(5, 5, 42, 42, "#E0A21B")
+    c.ovalo(8, 8, 39, 39, "#FFD93B")
+    c.d.ellipse((12, 12, 35, 35), outline="#E0A21B", width=2)
+    # Huellita al centro
+    c.ovalo(19, 23, 28, 31, "#A86A16")
+    for x, y in ((15, 19), (19, 15), (25, 15), (29, 19)):
+        c.ovalo(x, y, x + 4, y + 5, "#A86A16")
+    c.px("#FFFFFF", (13, 12), (14, 11), (15, 10), (12, 13), (12, 14))
+    c.contorno("#6B4312")
+    return c.img
+
+
+# --- Ropa. Cabeza: el borde inferior va en (24, 30). Cuello: arriba en
+#     (24, 12). La app la coloca y escala sobre cada héroe. ----------------
+
+def chullo():
+    c = Lienzo()
+    c.poli([(11, 28), (10, 38), (14, 40), (17, 29)], "#C8322F")
+    c.poli([(37, 28), (38, 38), (34, 40), (31, 29)], "#C8322F")
+    c.poli([(11, 30), (12, 21), (17, 14), (24, 11), (31, 14), (36, 21),
+            (37, 30)], "#C8322F")
+    c.caja(12, 22, 36, 26, "#2C8E9E")
+    for x in range(12, 36, 4):
+        c.px("#FFD93B", (x, 25), (x + 1, 24), (x + 2, 23), (x + 3, 24))
+    c.caja(11, 28, 37, 30, "#FFF3D0")
+    c.ovalo(20, 4, 28, 12, "#FFD93B")
+    c.contorno("#4A1511")
+    return c.img
+
+
+def sombrero():
+    """Paja toquilla, como los de Montecristi."""
+    c = Lienzo()
+    c.ovalo(4, 24, 44, 33, "#F3DFAE")
+    c.poli([(13, 28), (14, 15), (19, 11), (24, 14), (29, 11), (34, 15),
+            (35, 28)], "#FFF0C8")
+    c.caja(13, 23, 35, 27, "#2B2D3A")
+    c.px("#E3C98C", (17, 17), (20, 19), (24, 18), (28, 20), (31, 17),
+         (9, 28), (12, 30), (36, 30), (39, 28), (24, 31), (18, 31), (30, 31))
+    c.contorno("#5A4326")
+    return c.img
+
+
+def corona():
+    c = Lienzo()
+    c.poli([(12, 30), (10, 14), (18, 22), (24, 10), (30, 22), (38, 14),
+            (36, 30)], "#FFD93B")
+    c.caja(12, 27, 36, 30, "#E0A21B")
+    for x, col in ((16, "#C8322F"), (23, "#2C8E9E"), (30, "#C8322F")):
+        c.caja(x, 23, x + 2, 25, col)
+    c.contorno("#6B4312")
+    return c.img
+
+
+def lazo():
+    c = Lienzo()
+    c.poli([(24, 26), (9, 17), (9, 34)], "#E85A9B")
+    c.poli([(24, 26), (39, 17), (39, 34)], "#E85A9B")
+    c.poli([(20, 26), (12, 22), (12, 30)], "#F9A6C9")
+    c.poli([(28, 26), (36, 22), (36, 30)], "#F9A6C9")
+    c.ovalo(20, 21, 28, 30, "#C22E72")
+    c.contorno("#5A1236")
+    return c.img
+
+
+def bufanda():
+    c = Lienzo()
+    c.poli([(27, 15), (35, 15), (36, 32), (29, 32)], "#7B2F8E")
+    c.caja(29, 22, 35, 24, "#FFD93B")
+    c.caja(29, 28, 35, 30, "#FFD93B")
+    c.ovalo(10, 9, 38, 20, "#7B2F8E")
+    for x in (14, 21, 28):
+        c.caja(x, 10, x + 2, 18, "#FFD93B")
+    c.contorno("#2E0F38")
+    return c.img
+
+
+def panuelo():
+    c = Lienzo()
+    c.poli([(11, 11), (37, 11), (36, 16), (24, 29), (12, 16)], "#D8322F")
+    c.px("#FFFFFF", (15, 14), (20, 14), (25, 14), (30, 14), (33, 14),
+         (18, 18), (23, 18), (28, 18), (21, 22), (26, 22), (24, 26))
+    c.contorno("#4F1410")
+    return c.img
+
+
+def collar():
+    """Flores de la Amazonía."""
+    c = Lienzo()
+    for (x, y), col in zip(((9, 9), (13, 15), (20, 18), (27, 15), (31, 9)),
+                           ("#F2A02E", "#E85A9B", "#FFFFFF", "#E85A9B",
+                            "#F2A02E")):
+        c.ovalo(x, y, x + 8, y + 8, col)
+        c.caja(x + 3, y + 3, x + 5, y + 5, "#FFD93B")
+    c.contorno("#5A1236")
+    return c.img
+
+
 def main():
     SALIDA.mkdir(parents=True, exist_ok=True)
     for dibujar in (doki, violeta, gallina, gatito, gavilan, pollito, huevo,
                     serpiente, murcielago, cangrejo, zorro, condor, conejo,
-                    mono, tucan, jaguar, pescado, aji, mora):
+                    mono, tucan, jaguar, pescado, aji, mora,
+                    pluma, huesito, cascaron, garrita, moneda, chullo,
+                    sombrero, corona, lazo, bufanda, panuelo, collar):
         ruta = SALIDA / f"{dibujar.__name__}.png"
         dibujar().save(ruta, optimize=True)
         print("OK", ruta.name)

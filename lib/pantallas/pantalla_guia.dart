@@ -4,6 +4,7 @@ import '../estado/app_estado.dart';
 import '../juego/catalogo.dart';
 import '../modelos/heroe.dart';
 import '../modelos/mundo.dart';
+import '../modelos/tienda.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
 import '../widgets/vivo.dart';
@@ -72,6 +73,14 @@ class _PantallaGuiaState extends State<PantallaGuia> {
                         texto: h.historia,
                         datos: [
                           _Dato(Icons.auto_awesome, h.habilidad, h.efecto),
+                          if (Especial.de(h) case final e)
+                            _Dato(
+                              Icons.star,
+                              '${e.nombre}: ${e.poder.toLowerCase()}',
+                              '${e.efecto[0].toUpperCase()}'
+                                  '${e.efecto.substring(1)}',
+                              sprite: e.sprite,
+                            ),
                           if (h.visionAnimal)
                             const _Dato(
                               Icons.dark_mode,
@@ -96,6 +105,13 @@ class _PantallaGuiaState extends State<PantallaGuia> {
                   ]),
                   _lista([
                     for (final o in Objeto.values) _fichaObjeto(o),
+                    const _Ficha(
+                      sprite: spriteMoneda,
+                      titulo: 'Moneditas',
+                      texto:
+                          'Hay de 1 a 3 en cada refugio, casi siempre en '
+                          'arbustos y rincones. Se gastan en la tienda.',
+                    ),
                     const _Ficha(
                       sprite: Sprites.huevo,
                       titulo: 'Huevos y pollitos',

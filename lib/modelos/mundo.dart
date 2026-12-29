@@ -138,6 +138,19 @@ enum Animal {
   final Objeto inmune;
   final String porQueInmune;
 
+  /// Su saludo al tocarlo en el mapa.
+  String get saludo => switch (this) {
+    serpiente => '¡Sss, sss!',
+    murcielago => '¡Iii, iii!',
+    cangrejo => '¡Clac, clac!',
+    zorro => '¡Auuu!',
+    condor => '¡Fiuuu!',
+    conejo => '¡Tap, tap!',
+    mono => '¡Uh, uh, ah!',
+    tucan => '¡Croc, croc!',
+    jaguar => '¡Grrr!',
+  };
+
   String get nombreInicial => nombre[0].toUpperCase() + nombre.substring(1);
   String get sprite => '$_carpeta/$name.png';
 }

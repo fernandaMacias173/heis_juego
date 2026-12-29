@@ -4,13 +4,19 @@ import '../estado/app_estado.dart';
 import '../juego/catalogo.dart';
 import '../modelos/heroe.dart';
 import '../modelos/mundo.dart';
+import '../modelos/tienda.dart';
+import '../servicios/sonido.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/mapa_ecuador.dart';
 import '../widgets/pantalla_base.dart';
+import '../widgets/pixel_sprite.dart';
+import '../widgets/tocable.dart';
 import '../widgets/vivo.dart';
+import 'pantalla_comic.dart';
 import 'pantalla_guia.dart';
 import 'pantalla_juego.dart';
 import 'pantalla_records.dart';
+import 'pantalla_tienda.dart';
 
 /// Pantalla 4: mapa por zonas, botón para continuar y refugios de la zona.
 class PantallaMapa extends StatefulWidget {
@@ -23,6 +29,10 @@ class PantallaMapa extends StatefulWidget {
 class _PantallaMapaState extends State<PantallaMapa> {
   late final AppEstado _estado = AppScope.leer(context);
   late int _zona = _siguiente ~/ refugiosPorZona;
+
+  /// Lo que acaba de decir el Gavilán, si lo tocaron.
+  String? _frase;
+  int _turno = 0;
 
   /// Primer nivel sin estrellas; con todo completo, el último.
   int get _siguiente {
@@ -45,12 +55,30 @@ class _PantallaMapaState extends State<PantallaMapa> {
   }
 
   void _elegirZona(int zona) {
-    setState(() => _zona = zona);
+    setState(() {
+      _zona = zona;
+      _frase = null;
+    });
+    _estado.guia.tocar(Efecto.hojas);
     _estado.guia.vibrar(1);
     _estado.guia.decir(
-      '${zonas[zona].nombre}, ${zonas[zona].provincia}. '
+      '${zonas[zona].animal.saludo} ${zonas[zona].nombre}, ${zonas[zona].provincia}. '
       '${zonas[zona].historia}',
     );
+  }
+
+  void _saludarGavilan() {
+    setState(() => _frase = frasesGavilan[_turno++ % frasesGavilan.length]);
+    _estado.guia.tocar(Efecto.gavilan);
+    _estado.guia.vibrar(1);
+    _estado.guia.decir('El Gavilán Gris dice: $_frase');
+  }
+
+  void _abrirRegalo() {
+    _estado.abrirRegalo();
+    _estado.guia.tocar(Efecto.moneda);
+    _estado.guia.vibrar(3);
+    avisar(context, '¡Regalo del día! +$monedasRegalo monedas.');
   }
 
   Future<void> _jugar(int nivel) async {
@@ -64,9 +92,7 @@ class _PantallaMapaState extends State<PantallaMapa> {
       return;
     }
     _estado.guia.vibrar(2);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => PantallaJuego(nivel: nivel)),
-    );
+    await _abrir((_) => PantallaJuego(nivel: nivel));
     if (mounted) setState(() => _zona = _siguiente ~/ refugiosPorZona);
   }
 
@@ -79,7 +105,7 @@ class _PantallaMapaState extends State<PantallaMapa> {
         builder: (context, espacio) {
           final mapa = MapaEcuador(
             contraste: _estado.modo.altoContraste,
-            heroe: _estado.heroe.sprite,
+            heroe: _estado.heroe,
             progreso: AppScope.of(context).progreso,
             zonaActual: _siguiente ~/ refugiosPorZona,
             zonaElegida: _zona,
@@ -146,6 +172,34 @@ class _PantallaMapaState extends State<PantallaMapa> {
           ),
         ),
         const SizedBox(height: 10),
+        if (_estado.regaloListo) ...[
+          FilledButton.tonalIcon(
+            onPressed: _abrirRegalo,
+            icon: const Icon(Icons.card_giftcard),
+            label: const Text('Regalo del día: +$monedasRegalo monedas'),
+          ),
+          const SizedBox(height: 10),
+        ],
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52)),
+          onPressed: () => _abrir((_) => const PantallaTienda()),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.storefront),
+              const SizedBox(width: 8),
+              const Flexible(child: Text('Tienda')),
+              const SizedBox(width: 14),
+              const PixelSprite(spriteMoneda, lado: 26),
+              const SizedBox(width: 4),
+              Text(
+                '${progreso.monedas}',
+                semanticsLabel: 'Tienes ${progreso.monedas} monedas',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
@@ -165,10 +219,25 @@ class _PantallaMapaState extends State<PantallaMapa> {
             ),
           ],
         ),
+        if (progreso.estrellasDe(totalNiveles - 1) > 0) ...[
+          const SizedBox(height: 10),
+          _botonExtra(
+            Icons.auto_stories,
+            'Ver el cómic final',
+            (_) => const PantallaComic(),
+          ),
+        ],
         const SizedBox(height: 14),
         Row(
           children: [
-            SpriteVivo(zona.animal.sprite, lado: 64),
+            Tocable(
+              etiqueta: 'Saludar a ${zona.animal.nombre}',
+              onTap: () {
+                _estado.guia.tocar(Efecto.objeto);
+                avisar(context, zona.animal.saludo);
+              },
+              child: SpriteVivo(zona.animal.sprite, lado: 64),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -202,10 +271,17 @@ class _PantallaMapaState extends State<PantallaMapa> {
         const SizedBox(height: 12),
         Row(
           children: [
-            const SpriteVivo(Sprites.gavilan, lado: 56, fase: .5),
+            Tocable(
+              etiqueta: 'Saludar al Gavilán Gris',
+              onTap: _saludarGavilan,
+              child: const SpriteVivo(Sprites.gavilan, lado: 56, fase: .5),
+            ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(zona.historia, style: const TextStyle(fontSize: 16)),
+              child: Text(
+                _frase == null ? zona.historia : '«$_frase»',
+                style: const TextStyle(fontSize: 16),
+              ),
             ),
           ],
         ),
@@ -226,12 +302,16 @@ class _PantallaMapaState extends State<PantallaMapa> {
     );
   }
 
+  Future<void> _abrir(WidgetBuilder pantalla) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    return Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: pantalla));
+  }
+
   Widget _botonExtra(IconData icono, String texto, WidgetBuilder pantalla) =>
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52)),
-        onPressed: () =>
-            Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: pantalla)),
+        onPressed: () => _abrir(pantalla),
         icon: Icon(icono),
         label: Text(texto),
       );

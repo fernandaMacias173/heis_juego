@@ -9,14 +9,19 @@ import '../estado/records.dart';
 import '../juego/catalogo.dart';
 import '../juego/partida.dart';
 import '../modelos/heroe.dart';
+import '../estado/progreso.dart';
 import '../modelos/mundo.dart';
+import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
 import '../widgets/escena.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/formas_calor.dart';
+import '../widgets/paisaje.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
+import '../widgets/tocable.dart';
 import '../widgets/vivo.dart';
+import 'pantalla_comic.dart';
 import 'pantalla_guia.dart';
 
 /// Un refugio en juego. Es la misma pantalla para los 27: todo lo que cambia
@@ -46,6 +51,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
   bool _enPausa = true;
   bool _visionAnimal = false;
   String? _aviso;
+  int _fraseGavilan = 0;
 
   Partida _nuevaPartida() => Partida(
     zona: zonaDe(_nivel),
@@ -54,6 +60,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
     reglas: Reglas.para(_estado.modo, pared: _estado.pared),
     ventaja: _estado.progreso.ventaja,
     inventario: _estado.progreso.inventario,
+    especiales: _estado.progreso.especiales[Especial.de(_estado.heroe)] ?? 0,
     azar: widget.azar,
   );
 
@@ -117,6 +124,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
         Evento.bloqueo || Evento.informe => (null, 1),
         Evento.tesoro => (Efecto.tesoro, 4),
         Evento.objeto => (Efecto.objeto, 2),
+        Evento.moneda => (Efecto.moneda, 2),
         Evento.poder || Evento.onda || Evento.escudo => (Efecto.poder, 2),
         Evento.mareo => (Efecto.mareo, 3),
         Evento.superEfectivo => (Efecto.tesoro, 4),
@@ -127,6 +135,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
         Evento.golpe || Evento.perdio => (Efecto.golpe, 2),
         Evento.gano => (Efecto.victoria, 5),
       };
+      if (s.evento == Evento.moneda) _estado.sumarMonedas(1);
       if (efecto != null) _estado.guia.tocar(efecto);
       vibracion = max(vibracion, pulsos);
     }
@@ -158,7 +167,24 @@ class _PantallaJuegoState extends State<PantallaJuego>
     });
   }
 
-  void _mover(Direccion d) => _jugada(() => _partida.mover(d));
+  void _mover(Direccion d) {
+    final antes = _partida.posicion;
+    _jugada(() => _partida.mover(d));
+    if (_partida.escondido && _partida.posicion != antes) {
+      _estado.guia.tocar(Efecto.hojas);
+    }
+  }
+
+  void _especial() => _jugada(_partida.usarEspecial);
+
+  void _saludarGavilan() {
+    final frase = frasesGavilan[_fraseGavilan++ % frasesGavilan.length];
+    _estado.guia.tocar(Efecto.gavilan);
+    _estado.guia.vibrar(1);
+    _estado.guia.decir('El Gavilán Gris dice: $frase');
+    _mostrarAviso(frase);
+  }
+
   void _habilidad() => _jugada(_partida.usarHabilidad);
   void _atacar() => _jugada(_partida.atacar);
   void _usar(Objeto o) => _jugada(() => _partida.usarObjeto(o));
@@ -319,13 +345,23 @@ class _PantallaJuegoState extends State<PantallaJuego>
     final esUltimo = _nivel == totalNiveles - 1;
     final disculpa = _partida.refugio.disculpa;
     final marca = Marca(tiempo: _partida.tiempo, puntos: _partida.puntos);
-    await _estado.guardarResultado(_nivel, estrellas, _partida.inventario);
+    await _estado.guardarResultado(_nivel, estrellas, _partida.inventario, {
+      _partida.especial: _partida.especiales,
+    });
+    final logros = _estado.recogerLogros();
     final mejora = await _estado.anotarMarca(_nivel, marca);
-    final mejor = _estado.records.de(_estado.nombre, _nivel)!;
+    final mejor = _estado.records.de(_estado.perfil, _nivel)!;
     if (!mounted) return;
+    if (esUltimo) {
+      _enPausa = true;
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const PantallaComic()));
+      if (!mounted) return;
+    }
     _estado.guia.decir(
       '¡Refugio completado! $estrellas de 3 estrellas, ${marca.hablada}. '
-      '${mejora.hay ? '¡Nuevo récord! ' : ''}El Gavilán Gris dice: '
+      '${mejora.hay ? '¡Nuevo récord! ' : ''}'
+      '${logros.map((l) => 'Logro: ${l.nombre}. ').join()}El Gavilán Gris dice: '
       '$disculpa ${perfecto && !esUltimo ? 'Elige un premio.' : ''}',
     );
     _resolver(
@@ -347,14 +383,14 @@ class _PantallaJuegoState extends State<PantallaJuego>
           ),
           const SizedBox(height: 8),
           _Resultado(marca: marca, mejor: mejor, mejora: mejora),
+          const SizedBox(height: 8),
+          _Monedas(
+            halladas: _partida.monedasHalladas,
+            total: _estado.progreso.monedas,
+            logros: logros,
+          ),
           const SizedBox(height: 12),
           _dice(Sprites.gavilan, '«$disculpa»'),
-          if (esUltimo)
-            _dice(
-              Heroe.gallina.sprite,
-              'Mamá Valiente lo abrazó: «Claro que sí. Pero la próxima vez, '
-              'pregunta primero».',
-            ),
           if (perfecto && !esUltimo) ...[
             const Text(
               '¡3 de 3! Elige un premio y sigue:',
@@ -456,6 +492,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
             _usar(Objeto.aji),
         const SingleActivator(LogicalKeyboardKey.digit3): () =>
             _usar(Objeto.mora),
+        const SingleActivator(LogicalKeyboardKey.digit4): _especial,
       },
       child: Focus(
         autofocus: true,
@@ -473,29 +510,30 @@ class _PantallaJuegoState extends State<PantallaJuego>
           child: LayoutBuilder(
             builder: (context, espacio) {
               final ancho = espacio.maxWidth >= 720;
-              final proporcion = _partida.columnas / _partida.filas;
+              // En vertical el paisaje va encima del tablero.
+              final proporcion =
+                  _partida.columnas /
+                  (_partida.filas + (ancho ? 0 : _altoPaisaje));
               // Lo que ocupan marcador y controles en vertical.
               final resto =
-                  306.0 +
+                  268.0 +
                   (modo.describePosicion ? 60 : 0) +
                   (_puedeVerDeNoche ? 52 : 0);
               final anchoTablero = ancho
                   ? min(
-                      (espacio.maxHeight - 24) * proporcion,
+                      (espacio.maxHeight - 12) * proporcion,
                       espacio.maxWidth - 400,
                     )
                   : min(
-                      espacio.maxWidth - 20,
+                      espacio.maxWidth - 8,
                       (espacio.maxHeight - resto) * proporcion,
                     );
-              final tablero = SizedBox(
-                width: max(230, anchoTablero),
-                child: _tablero(),
-              );
+              final lado = max(230.0, anchoTablero);
+              final tablero = SizedBox(width: lado, child: _tablero());
               return Center(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 4,
                     vertical: 6,
                   ),
                   child: ancho
@@ -508,8 +546,10 @@ class _PantallaJuegoState extends State<PantallaJuego>
                               width: 350,
                               child: Column(
                                 children: [
+                                  _paisaje(350, 120),
+                                  const SizedBox(height: 14),
                                   _marcador(),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 14),
                                   _controles(),
                                 ],
                               ),
@@ -519,7 +559,11 @@ class _PantallaJuegoState extends State<PantallaJuego>
                       : Column(
                           children: [
                             _marcador(),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
+                            _paisaje(
+                              lado,
+                              lado / _partida.columnas * _altoPaisaje,
+                            ),
                             tablero,
                             const SizedBox(height: 8),
                             _controles(),
@@ -534,6 +578,36 @@ class _PantallaJuegoState extends State<PantallaJuego>
     );
   }
 
+  /// Alto del paisaje en casillas, en pantallas verticales.
+  static const _altoPaisaje = .9;
+
+  /// Vista de la región, con el Gavilán Gris curioseando.
+  Widget _paisaje(double ancho, double alto) => SizedBox(
+    width: ancho,
+    height: alto,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Paisaje(
+            _partida.zona.region,
+            cueva: _partida.refugio.esCueva,
+            contraste: _estado.modo.altoContraste,
+          ),
+        ),
+        Align(
+          alignment: const Alignment(.92, 1),
+          child: Tocable(
+            etiqueta: 'Saludar al Gavilán Gris',
+            onTap: _saludarGavilan,
+            child: SpriteVivo(Sprites.gavilan, lado: min(alto, 72)),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _tablero() {
     final aviso = _aviso;
     return Stack(
@@ -546,6 +620,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
           visionAnimal: _visionAnimal,
           ondas: _estado.modo.ondas,
           onDireccion: _mover,
+          ropa: _estado.progreso.ropaDe(_partida.heroe),
         ),
         if (aviso != null)
           IgnorePointer(
@@ -666,20 +741,37 @@ class _PantallaJuegoState extends State<PantallaJuego>
                   ),
                   const SizedBox(height: 6),
                   // Sigue activo sin maná: al tocarlo explica qué falta.
-                  OutlinedButton.icon(
-                    style: compacto,
-                    onPressed: _atacar,
-                    icon: Icon(
-                      p.mana >= Partida.costoAtaque
-                          ? Icons.flash_on
-                          : Icons.flash_off,
-                    ),
-                    label: Text(
-                      'Atacar',
-                      semanticsLabel:
-                          'Atacar para marear a ${p.zona.animal.nombre}. '
-                          'Cuesta 2 de maná, tienes ${p.mana}',
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: compacto,
+                          onPressed: _atacar,
+                          icon: Icon(
+                            p.mana >= Partida.costoAtaque
+                                ? Icons.flash_on
+                                : Icons.flash_off,
+                          ),
+                          label: Text(
+                            'Atacar',
+                            semanticsLabel:
+                                'Atacar para marear a ${p.zona.animal.nombre}. '
+                                'Cuesta 2 de maná, tienes ${p.mana}',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      SizedBox(
+                        width: 58,
+                        child: _BotonObjeto(
+                          sprite: p.especial.sprite,
+                          nombre: p.especial.nombre,
+                          efecto: '${p.especial.poder}: ${p.especial.efecto}',
+                          cantidad: p.especiales,
+                          onTap: _especial,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   Row(
@@ -687,7 +779,9 @@ class _PantallaJuegoState extends State<PantallaJuego>
                       for (final o in Objeto.values)
                         Expanded(
                           child: _BotonObjeto(
-                            objeto: o,
+                            sprite: o.sprite,
+                            nombre: o.nombre,
+                            efecto: '${o.poder}: ${o.efecto}',
                             cantidad: p.inventario[o] ?? 0,
                             onTap: () => _usar(o),
                           ),
@@ -797,15 +891,68 @@ class _Resultado extends StatelessWidget {
   }
 }
 
+/// Moneditas de la partida y logros recién ganados.
+class _Monedas extends StatelessWidget {
+  const _Monedas({
+    required this.halladas,
+    required this.total,
+    required this.logros,
+  });
+
+  final int halladas;
+  final int total;
+  final List<Logro> logros;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const PixelSprite(spriteMoneda, lado: 28),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'Monedas: +$halladas (tienes $total)',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+      for (final l in logros)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.workspace_premium),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Logro: ${l.nombre} (+${l.premio} monedas)',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
 /// Objeto guardado con su cantidad. Con cero se ve apagado y no responde.
 class _BotonObjeto extends StatelessWidget {
   const _BotonObjeto({
-    required this.objeto,
+    required this.sprite,
+    required this.nombre,
+    required this.efecto,
     required this.cantidad,
     required this.onTap,
   });
 
-  final Objeto objeto;
+  final String sprite;
+  final String nombre;
+  final String efecto;
   final int cantidad;
   final VoidCallback onTap;
 
@@ -816,13 +963,11 @@ class _BotonObjeto extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: hay,
-      label:
-          '${objeto.nombre}, tienes $cantidad. ${objeto.poder}: '
-          '${objeto.efecto}',
+      label: '$nombre, tienes $cantidad. $efecto',
       onTap: hay ? onTap : null,
       excludeSemantics: true,
       child: Tooltip(
-        message: '${objeto.poder}: ${objeto.efecto}',
+        message: efecto,
         excludeFromSemantics: true,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -843,7 +988,7 @@ class _BotonObjeto extends StatelessWidget {
               children: [
                 Opacity(
                   opacity: hay ? 1 : .35,
-                  child: PixelSprite(objeto.sprite, lado: 36),
+                  child: PixelSprite(sprite, lado: 36),
                 ),
                 Positioned(
                   right: 4,

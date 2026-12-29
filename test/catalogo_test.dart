@@ -47,6 +47,10 @@ void main() {
         expect(p.refugio.mapa.every((f) => f.length == 7), isTrue);
         expect(p.tesoros, hasLength(3), reason: donde);
         expect(p.objetos, hasLength(2), reason: donde);
+        expect(p.monedas.length, inInclusiveRange(1, 3), reason: donde);
+        expect(p.monedas.any(p.tesoros.contains), isFalse, reason: donde);
+        expect(p.monedas.any(p.objetos.containsKey), isFalse, reason: donde);
+        expect(p.monedas, isNot(contains(p.dondeEspecial)), reason: donde);
         expect(p.objetos.values, contains(p.zona.animal.debilidad));
         expect(p.animal!.ruta.length, greaterThanOrEqualTo(4));
         final arbustos = [

@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../estado/app_estado.dart';
 import '../modelos/heroe.dart';
 import '../modelos/sala.dart';
+import '../modelos/tienda.dart';
 import '../servicios/sala_service.dart';
+import '../widgets/heroe_vestido.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
 import '../widgets/tarjeta_opcion.dart';
-import '../widgets/vivo.dart';
 import 'pantalla_mapa.dart';
 
 /// Pantalla 3. Modo de juego (solo o en sala) y héroe.
@@ -21,6 +22,7 @@ class PantallaSeleccion extends StatefulWidget {
 class _PantallaSeleccionState extends State<PantallaSeleccion> {
   late final AppEstado _estado = AppScope.leer(context);
   final _codigo = TextEditingController();
+  late final _apodo = TextEditingController(text: _estado.apodo);
   late bool _conAmigos = _estado.sala != null;
 
   @override
@@ -37,6 +39,7 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
   @override
   void dispose() {
     _codigo.dispose();
+    _apodo.dispose();
     super.dispose();
   }
 
@@ -46,7 +49,8 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
     _estado.guia.vibrar(1);
     _estado.guia.decir(
       conAmigos
-          ? 'Sala con amigos. Crea una sala o escribe un código.'
+          ? 'Sala con amigos. Elige tu apodo, es gratis. Luego crea una sala '
+                'o escribe un código.'
           : 'Jugar solo.',
     );
   }
@@ -54,6 +58,7 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
   /// Crea o busca la sala y anuncia el resultado.
   Future<void> _abrirSala(Future<void> Function() accion) async {
     try {
+      await _estado.usarApodo(_apodo.text);
       await accion();
       final sala = _estado.sala!;
       _estado.guia.vibrar(2);
@@ -72,7 +77,7 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
     _estado.elegirHeroe(heroe);
     _estado.guia.vibrar(1);
     _estado.guia.decir(
-      '${heroe.nombre}. ${heroe.historia} ${heroe.habilidad}: ${heroe.efecto}.',
+      '${_estado.progreso.nombreDe(heroe)}. ${heroe.historia} ${heroe.habilidad}: ${heroe.efecto}.',
     );
   }
 
@@ -145,12 +150,12 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: TarjetaOpcion(
-                      titulo: heroe.nombre,
+                      titulo: estado.progreso.nombreDe(heroe),
                       detalle: heroe.historia,
                       extra: '${heroe.habilidad}: ${heroe.efecto}',
                       elegida: estado.heroe == heroe,
-                      lateral: SpriteVivo(
-                        heroe.sprite,
+                      lateral: HeroeVestido(
+                        heroe,
                         lado: 72,
                         fase: heroe.index * .25,
                       ),
@@ -166,7 +171,9 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: _jugar,
-                child: Text('Jugar con ${estado.heroe.nombre}'),
+                child: Text(
+                  'Jugar con ${estado.progreso.nombreDe(estado.heroe)}',
+                ),
               ),
             ),
           ),
@@ -178,6 +185,16 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
   Widget _formularioSala() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      TextField(
+        controller: _apodo,
+        maxLength: largoNombre,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(
+          labelText: 'Tu apodo en la sala (gratis)',
+          prefixIcon: Icon(Icons.badge),
+        ),
+      ),
+      const SizedBox(height: 4),
       FilledButton.icon(
         onPressed: () => _abrirSala(_estado.crearSala),
         icon: const Icon(Icons.add),

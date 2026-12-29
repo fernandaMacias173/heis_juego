@@ -7,6 +7,15 @@ abstract final class Sprites {
   static const huevo = '$_carpeta/huevo.png';
 }
 
+/// Lo que responde el Gavilán Gris cuando lo tocan.
+const frasesGavilan = [
+  '¿Eso es gris o es gris clarito?',
+  'Yo solo buscaba piedritas bonitas.',
+  '¿Me ayudas a recordar dónde dejé mi colección?',
+  '¡Cosquillas no, que se me caen las plumas!',
+  'Juro que esa piedrita dijo «pío».',
+];
+
 enum Heroe {
   doki(
     nombre: 'Doki',
@@ -61,6 +70,14 @@ enum Heroe {
 
   /// Deja plumas al caminar en vez de polvo.
   bool get tienePlumas => this == violeta || this == gallina;
+
+  /// Lo que dice en su globito cuando algo le alegra.
+  String get grito => switch (this) {
+    doki => '¡Guau!',
+    violeta => '¡Prrr!',
+    gallina => '¡Cocó!',
+    gatito => '¡Miau!',
+  };
 
   String get sprite => '$_carpeta/$name.png';
 }

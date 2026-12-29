@@ -1,7 +1,19 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
-enum Efecto { paso, tesoro, objeto, golpe, mareo, poder, alerta, victoria }
+enum Efecto {
+  paso,
+  tesoro,
+  objeto,
+  golpe,
+  mareo,
+  poder,
+  alerta,
+  victoria,
+  moneda,
+  hojas,
+  gavilan,
+}
 
 /// Efectos cortos. Un reproductor por efecto, creado la primera vez.
 class Sonido {

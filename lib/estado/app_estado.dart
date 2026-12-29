@@ -8,6 +8,7 @@ import '../modelos/heroe.dart';
 import '../modelos/modo_acceso.dart';
 import '../modelos/mundo.dart';
 import '../modelos/sala.dart';
+import '../modelos/tienda.dart';
 import '../servicios/guia_service.dart';
 import '../servicios/sala_service.dart';
 import 'progreso.dart';
@@ -15,14 +16,22 @@ import 'records.dart';
 
 /// Estado global: perfil, héroe elegido y sala actual.
 class AppEstado extends ChangeNotifier {
-  AppEstado({required this.guia, required this.salas});
+  AppEstado({
+    required this.guia,
+    required this.salas,
+    this.ahora = DateTime.now,
+  });
 
   final GuiaService guia;
   final SalaService salas;
 
+  /// Se puede fijar en las pruebas del regalo diario.
+  final DateTime Function() ahora;
+
   ModoAcceso modo = ModoAcceso.estandar;
   String nombre = '';
   String correo = '';
+  String _apodo = '';
   Heroe heroe = Heroe.doki;
   Sala? sala;
   Progreso progreso = const Progreso();
@@ -39,12 +48,23 @@ class AppEstado extends ChangeNotifier {
   final _idJugador = '${Random().nextInt(1 << 31)}';
   StreamSubscription<Sala>? _escucha;
 
-  Jugador get _yo => Jugador(id: _idJugador, nombre: nombre, heroe: heroe);
+  /// Apodo para las salas; si no se elige otro, es el nombre del perfil.
+  String get apodo => _apodo.isEmpty ? nombre : _apodo;
+
+  /// Con qué nombre se guardan los récords.
+  String get perfil => sala == null ? nombre : apodo;
+
+  /// Logros recién premiados que falta celebrar en pantalla.
+  final _logrosNuevos = <Logro>[];
+
+  Jugador get _yo => Jugador(id: _idJugador, nombre: apodo, heroe: heroe);
 
   Future<void> cargar() async {
     final datos = await SharedPreferences.getInstance();
     nombre = datos.getString('nombre') ?? '';
     correo = datos.getString('correo') ?? '';
+    _apodo = datos.getString('apodo') ?? '';
+    heroe = Heroe.values.asNameMap()[datos.getString('heroe')] ?? heroe;
     modo = ModoAcceso.values.asNameMap()[datos.getString('modo')] ?? modo;
     modoElegido = datos.containsKey('modo');
     _paredOpcional = datos.getBool('pared') ?? false;
@@ -66,12 +86,79 @@ class AppEstado extends ChangeNotifier {
     int nivel,
     int estrellas,
     Map<Objeto, int> inventario,
-  ) => _guardar(progreso.conResultado(nivel, estrellas, inventario));
+    Map<Especial, int> especiales,
+  ) => _guardar(
+    progreso
+        .conResultado(nivel, estrellas, inventario)
+        .con(especiales: {...progreso.especiales, ...especiales}),
+  );
+
+  // --- Monedas y tienda ----------------------------------------------------
+
+  /// Las monedas se guardan al encontrarlas, aunque luego se pierda el nivel.
+  Future<void> sumarMonedas(int cantidad) =>
+      _guardar(progreso.con(monedas: progreso.monedas + cantidad));
+
+  /// Cobra [precio] y guarda [nuevo]. Devuelve `false` si no alcanza.
+  bool _pagar(int precio, Progreso nuevo) {
+    if (progreso.monedas < precio) return false;
+    unawaited(_guardar(nuevo.con(monedas: progreso.monedas - precio)));
+    return true;
+  }
+
+  /// Compra una prenda y se la pone al héroe elegido.
+  bool comprarPrenda(Prenda prenda) =>
+      !progreso.ropa.contains(prenda) &&
+      _pagar(
+        prenda.precio,
+        progreso.con(ropa: {...progreso.ropa, prenda}).conPrenda(heroe, prenda),
+      );
+
+  /// Pone o quita una prenda ya comprada.
+  void vestir(Prenda prenda) {
+    if (!progreso.ropa.contains(prenda)) return;
+    unawaited(_guardar(progreso.conPrenda(heroe, prenda)));
+  }
+
+  bool comprarEspecial(Especial especial) => _pagar(
+    Especial.precio,
+    progreso.con(
+      especiales: {
+        ...progreso.especiales,
+        especial: (progreso.especiales[especial] ?? 0) + 1,
+      },
+    ),
+  );
+
+  /// Cambia el nombre del héroe elegido.
+  bool renombrar(String nuevo) => _pagar(
+    precioNombre,
+    progreso.con(nombres: {...progreso.nombres, heroe: nuevo.trim()}),
+  );
+
+  String get _hoy => ahora().toIso8601String().substring(0, 10);
+  bool get regaloListo => progreso.regalo != _hoy;
+
+  void abrirRegalo() {
+    if (!regaloListo) return;
+    unawaited(
+      _guardar(
+        progreso.con(monedas: progreso.monedas + monedasRegalo, regalo: _hoy),
+      ),
+    );
+  }
+
+  /// Entrega los logros pendientes de celebrar y los da por vistos.
+  List<Logro> recogerLogros() {
+    final nuevos = [..._logrosNuevos];
+    _logrosNuevos.clear();
+    return nuevos;
+  }
 
   /// Anota la marca del perfil actual y dice qué mejoró.
   Future<Mejora> anotarMarca(int nivel, Marca marca) async {
-    final mejora = records.comparar(nombre, nivel, marca);
-    records = records.con(nombre, nivel, marca);
+    final mejora = records.comparar(perfil, nivel, marca);
+    records = records.con(perfil, nivel, marca);
     notifyListeners();
     final datos = await SharedPreferences.getInstance();
     await datos.setString('records', records.aTexto());
@@ -82,10 +169,18 @@ class AppEstado extends ChangeNotifier {
       _guardar(progreso.conVentaja(ventaja));
 
   Future<void> _guardar(Progreso nuevo) async {
-    progreso = nuevo;
+    final logrados = [
+      for (final l in Logro.values)
+        if (!nuevo.logros.contains(l) && l.cumplido(nuevo)) l,
+    ];
+    _logrosNuevos.addAll(logrados);
+    progreso = nuevo.con(
+      logros: {...nuevo.logros, ...logrados},
+      monedas: logrados.fold<int>(nuevo.monedas, (a, l) => a + l.premio),
+    );
     notifyListeners();
     final datos = await SharedPreferences.getInstance();
-    await datos.setString('progreso', nuevo.aTexto());
+    await datos.setString('progreso', progreso.aTexto());
   }
 
   Future<void> elegirModo(ModoAcceso nuevo) async {
@@ -119,6 +214,16 @@ class AppEstado extends ChangeNotifier {
     notifyListeners();
     final actual = sala;
     if (actual != null) await salas.actualizar(actual.codigo, _yo);
+    final datos = await SharedPreferences.getInstance();
+    await datos.setString('heroe', nuevo.name);
+  }
+
+  /// Cambiar el apodo es gratis. Vacío vuelve al nombre del perfil.
+  Future<void> usarApodo(String nuevo) async {
+    _apodo = nuevo.trim() == nombre ? '' : nuevo.trim();
+    notifyListeners();
+    final datos = await SharedPreferences.getInstance();
+    await datos.setString('apodo', _apodo);
   }
 
   Future<void> crearSala() async => _entrarASala(await salas.crear(_yo));
