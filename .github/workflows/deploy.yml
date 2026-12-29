@@ -1,0 +1,46 @@
+# Compila la versión web y la publica en GitHub Pages con cada push a main.
+# Requiere: Settings > Pages > Source: GitHub Actions.
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Permite lanzarlo a mano desde la pestaña Actions.
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Una publicación a la vez, sin cortar la que ya está en marcha.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1 # La misma con la que se desarrolla.
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build web --release --base-href "/heis_juego/" --no-wasm-dry-run
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  publicar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
