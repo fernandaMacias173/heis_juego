@@ -11,6 +11,7 @@ import '../modelos/sala.dart';
 import '../servicios/guia_service.dart';
 import '../servicios/sala_service.dart';
 import 'progreso.dart';
+import 'records.dart';
 
 /// Estado global: perfil, héroe elegido y sala actual.
 class AppEstado extends ChangeNotifier {
@@ -25,6 +26,7 @@ class AppEstado extends ChangeNotifier {
   Heroe heroe = Heroe.doki;
   Sala? sala;
   Progreso progreso = const Progreso();
+  Records records = const Records();
 
   /// `false` hasta que alguien elige un modo por primera vez.
   bool modoElegido = false;
@@ -47,6 +49,7 @@ class AppEstado extends ChangeNotifier {
     modoElegido = datos.containsKey('modo');
     _paredOpcional = datos.getBool('pared') ?? false;
     progreso = Progreso.deTexto(datos.getString('progreso'));
+    records = Records.deTexto(datos.getString('records'));
     guia.usarModo(modo);
     // La primera vez no sabemos quién juega: la voz debe estar encendida.
     if (!modoElegido) guia.vozActiva.value = true;
@@ -64,6 +67,16 @@ class AppEstado extends ChangeNotifier {
     int estrellas,
     Map<Objeto, int> inventario,
   ) => _guardar(progreso.conResultado(nivel, estrellas, inventario));
+
+  /// Anota la marca del perfil actual y dice qué mejoró.
+  Future<Mejora> anotarMarca(int nivel, Marca marca) async {
+    final mejora = records.comparar(nombre, nivel, marca);
+    records = records.con(nombre, nivel, marca);
+    notifyListeners();
+    final datos = await SharedPreferences.getInstance();
+    await datos.setString('records', records.aTexto());
+    return mejora;
+  }
 
   Future<void> elegirVentaja(Ventaja ventaja) =>
       _guardar(progreso.conVentaja(ventaja));

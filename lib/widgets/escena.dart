@@ -105,6 +105,8 @@ class EscenaState extends State<Escena> with SingleTickerProviderStateMixin {
       Evento.poder => _Tipo.poder,
       Evento.onda => _Tipo.onda,
       Evento.escudo || Evento.mareo => _Tipo.brillo,
+      Evento.superEfectivo => _Tipo.fuerte,
+      Evento.inmune => _Tipo.inmune,
       Evento.golpe => _Tipo.golpe,
       _ => null,
     };
@@ -236,7 +238,17 @@ class _Actor {
   }
 }
 
-enum _Tipo { polvo, ondaCalor, tesoro, brillo, poder, onda, golpe }
+enum _Tipo {
+  polvo,
+  ondaCalor,
+  tesoro,
+  brillo,
+  fuerte,
+  inmune,
+  poder,
+  onda,
+  golpe,
+}
 
 class _Efecto {
   _Efecto(
@@ -301,6 +313,8 @@ class _PintorTerreno extends CustomPainter {
         }
         canvas.drawRect(r, cuadricula);
         switch (p.terrenoEn(c)) {
+          case Terreno.arbusto:
+            _arbusto(canvas, r, paleta);
           case Terreno.camino:
             _detalle(canvas, r, x * 7 + y * 13);
           case Terreno.agua:
@@ -493,6 +507,37 @@ class _PintorTerreno extends CustomPainter {
       a.aOscuras != aOscuras;
 }
 
+/// Mata baja de tres copas, sin tronco, para no confundirla con un árbol. Con
+/// [soloFrente] pinta la mitad de abajo, que tapa al héroe escondido.
+void _arbusto(Canvas canvas, Rect r, Paleta paleta, {bool soloFrente = false}) {
+  final l = r.width;
+  Offset en(double x, double y) => r.topLeft + Offset(x * l, y * l);
+  final copas = [
+    if (!soloFrente) (en(.5, .42), .27),
+    (en(.27, .66), .23),
+    (en(.73, .66), .23),
+    (en(.5, .72), .22),
+  ];
+  final borde = Paint()..color = paleta.trazo;
+  final hoja = Paint()..color = paleta.arbusto;
+  for (final (c, radio) in copas) {
+    canvas.drawCircle(c, (radio + .035) * l, borde);
+  }
+  for (final (c, radio) in copas) {
+    canvas.drawCircle(c, radio * l, hoja);
+  }
+  final hojita = Paint()
+    ..color = paleta.trazo
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = max(1.2, l * .035)
+    ..strokeCap = StrokeCap.round;
+  for (final (x, y) in const [(.25, .64), (.5, .74), (.74, .64)]) {
+    canvas
+      ..drawLine(en(x, y), en(x - .06, y - .07), hojita)
+      ..drawLine(en(x, y), en(x + .06, y - .07), hojita);
+  }
+}
+
 /// Todo lo que se mueve.
 class _PintorActores extends CustomPainter {
   _PintorActores(this.escena, this.paleta, this.quieto)
@@ -535,6 +580,8 @@ class _PintorActores extends CustomPainter {
         _estrellitas(canvas, cabeza, t, l);
       } else if (a.persiguiendo) {
         _alerta(canvas, cabeza, l);
+      } else if (a.buscando) {
+        _duda(canvas, cabeza, l);
       }
     }
 
@@ -550,6 +597,14 @@ class _PintorActores extends CustomPainter {
       // Tras un golpe se ve translúcido, sin parpadear.
       opacidad: p.protegido ? .55 : 1,
     );
+    if (p.escondido && !escena._heroe.enMovimiento(t)) {
+      _arbusto(
+        canvas,
+        Rect.fromLTWH(p.posicion.x * l, p.posicion.y * l, l, l),
+        paleta,
+        soloFrente: true,
+      );
+    }
     if (p.escudo) {
       canvas.drawCircle(
         Offset((pos.dx + .5) * l, (pos.dy + .5) * l),
@@ -762,6 +817,20 @@ class _PintorActores extends CustomPainter {
         }
       case _Tipo.brillo:
         rayos(8, .35 + .25 * a, .5 + .4 * a, const Color(0xFFFFD93B));
+      case _Tipo.fuerte:
+        anillo(l * (.4 + .5 * a), const Color(0xFFFFD93B));
+        rayos(12, .5 + .3 * a, .8 + .6 * a, const Color(0xFFFF9A1F));
+      case _Tipo.inmune: // Un círculo tachado, quieto.
+        anillo(l * .55, Colors.white);
+        for (final (c, g) in [(_tinta, .13), (Colors.white, .07)]) {
+          canvas.drawLine(
+            centro + Offset(-l * .38, l * .38),
+            centro + Offset(l * .38, -l * .38),
+            Paint()
+              ..color = c.withValues(alpha: fuerza)
+              ..strokeWidth = g * l,
+          );
+        }
       case _Tipo.poder:
         anillo(l * (.3 + .8 * a), const Color(0xFF7FE3F5));
         rayos(6, .3 + .5 * a, .5 + .7 * a, const Color(0xFFB45CD6));
@@ -808,6 +877,30 @@ class _PintorActores extends CustomPainter {
             ..strokeWidth = l * .03,
         );
     }
+  }
+
+  /// Círculo con signo de pregunta: el animal te perdió de vista.
+  void _duda(Canvas canvas, Offset o, double l) {
+    final c = o + Offset(0, -l * .08);
+    final trazo = Paint()
+      ..color = _tinta
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = l * .055
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..drawCircle(c, l * .21, Paint()..color = const Color(0xFF8DBBFF))
+      ..drawCircle(c, l * .21, trazo)
+      ..drawPath(
+        Path()
+          ..moveTo(c.dx - l * .07, c.dy - l * .05)
+          ..arcToPoint(
+            Offset(c.dx, c.dy + l * .03),
+            radius: Radius.circular(l * .075),
+            largeArc: true,
+          ),
+        trazo,
+      )
+      ..drawLine(c + Offset(0, l * .11), c + Offset(0, l * .11), trazo);
   }
 
   /// Triángulo con signo de exclamación: el animal te está siguiendo.

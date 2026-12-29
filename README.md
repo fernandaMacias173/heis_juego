@@ -26,12 +26,13 @@ python tools/generar_sonidos.py
 - `juego/catalogo.dart`: los 27 niveles, solo datos
 - `modelos/`: modos, héroes, regiones, animales, objetos y sala
 - `servicios/`: voz, efectos, vibración, subtítulos y salas
-- `estado/`: perfil, progreso y sala actual
+- `estado/`: perfil, progreso, récords y sala actual
 - `pantallas/`, `widgets/`, `tema/`: interfaz
 
 Para cambiar un nivel, edita su mapa en `catalogo.dart` y ejecuta
 `flutter test test/catalogo_test.dart`: comprueba que se pueda completar.
-La dificultad de cada modo está en `Reglas.para`, en `partida.dart`.
+La debilidad de cada animal está en `modelos/mundo.dart`; la guía se actualiza
+sola. La dificultad de cada modo está en `Reglas.para`, en `partida.dart`.
 
 ## Teclado en Chrome
 

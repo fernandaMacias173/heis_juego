@@ -32,6 +32,10 @@ class HeisApp extends StatelessWidget {
         builder: (context, _) => MaterialApp(
           title: 'Heis: aventura por Ecuador',
           debugShowCheckedModeBanner: false,
+          // Para que TalkBack anuncie «Atrás» y no «Back».
+          locale: const Locale('es'),
+          supportedLocales: const [Locale('es')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: AppTema.para(estado.modo),
           builder: (context, child) {
             final media = MediaQuery.of(context);

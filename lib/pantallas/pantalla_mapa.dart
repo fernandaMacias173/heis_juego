@@ -8,7 +8,9 @@ import '../widgets/estrellas.dart';
 import '../widgets/mapa_ecuador.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/vivo.dart';
+import 'pantalla_guia.dart';
 import 'pantalla_juego.dart';
+import 'pantalla_records.dart';
 
 /// Pantalla 4: mapa por zonas, botón para continuar y refugios de la zona.
 class PantallaMapa extends StatefulWidget {
@@ -143,7 +145,27 @@ class _PantallaMapaState extends State<PantallaMapa> {
             ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _botonExtra(
+                Icons.menu_book,
+                'Guía',
+                (_) => PantallaGuia(animal: zona.animal),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _botonExtra(
+                Icons.emoji_events,
+                'Récords',
+                (_) => const PantallaRecords(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
         Row(
           children: [
             SpriteVivo(zona.animal.sprite, lado: 64),
@@ -203,6 +225,16 @@ class _PantallaMapaState extends State<PantallaMapa> {
       ],
     );
   }
+
+  Widget _botonExtra(IconData icono, String texto, WidgetBuilder pantalla) =>
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52)),
+        onPressed: () =>
+            Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: pantalla)),
+        icon: Icon(icono),
+        label: Text(texto),
+      );
 
   Widget _filaRefugio(int nivel, bool Function(int) abierto) {
     final colores = Theme.of(context).colorScheme;

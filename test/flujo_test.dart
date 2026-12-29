@@ -1,11 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:heis_juego/estado/app_estado.dart';
+import 'package:heis_juego/estado/records.dart';
+import 'package:heis_juego/juego/partida.dart';
 import 'package:heis_juego/main.dart';
 import 'package:heis_juego/modelos/modo_acceso.dart';
 import 'package:heis_juego/servicios/guia_service.dart';
 import 'package:heis_juego/servicios/sala_service.dart';
 import 'package:heis_juego/servicios/sonido.dart';
+import 'package:heis_juego/widgets/escena.dart';
 import 'package:heis_juego/widgets/tarjeta_opcion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -155,6 +158,63 @@ void main() {
     expect(find.text('Intentar otra vez'), findsNothing);
     expect(t.takeException(), isNull);
   });
+
+  for (final letra in [1.0, 2.0]) {
+    testWidgets('guía, récord y tabla de récords (letra x$letra)', (t) async {
+      final estado = await _abrir(t, letra: letra);
+      Future<void> tocar(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await tocar(find.text('Estándar'));
+      await tocar(find.text('Jugar como invitado'));
+      await tocar(find.text('Jugar con Doki'));
+      // Marca previa fácil de superar.
+      await estado.anotarMarca(0, const Marca(tiempo: 900000, puntos: 10));
+      await tocar(find.text('Guía'));
+      for (final (pestana, texto) in [
+        ('Héroes', 'Mamá Valiente'),
+        ('Fauna', 'Cómo pasar sin que te vean'),
+        ('Frutas y objetos', 'Pescado: onda de choque'),
+        ('El Gavilán Gris', 'Es daltónico'),
+      ]) {
+        await tocar(find.widgetWithText(Tab, pestana));
+        await t.scrollUntilVisible(
+          find.text(texto),
+          150,
+          scrollable: find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+        );
+      }
+      await t.tap(find.byTooltip('Atrás'));
+      await t.pumpAndSettle();
+
+      await tocar(find.text('Jugar: Sendero del río'));
+      await tocar(find.text('¡Empezar!'));
+      // Deja al héroe junto a la puerta con dos estrellas.
+      final partida = t.widget<Escena>(find.byType(Escena)).partida;
+      partida
+        ..animal = null
+        ..estrellas = 2
+        ..posicion = Direccion.abajo.desde(partida.puerta);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.pumpAndSettle();
+      expect(find.text('¡Refugio completado!'), findsOneWidget);
+      expect(find.text('¡Nuevo récord!'), findsOneWidget);
+      expect(find.text('${partida.puntos} pts'), findsOneWidget);
+      await tocar(find.text('Ir al mapa'));
+
+      await tocar(find.text('Récords'));
+      expect(find.text('Invitado (tú)'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('el ingreso valida el correo', (t) async {
     await _abrir(t);

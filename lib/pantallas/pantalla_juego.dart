@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
+import '../estado/records.dart';
 import '../juego/catalogo.dart';
 import '../juego/partida.dart';
 import '../modelos/heroe.dart';
@@ -16,6 +17,7 @@ import '../widgets/formas_calor.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
 import '../widgets/vivo.dart';
+import 'pantalla_guia.dart';
 
 /// Un refugio en juego. Es la misma pantalla para los 27: todo lo que cambia
 /// viene del catálogo.
@@ -117,6 +119,9 @@ class _PantallaJuegoState extends State<PantallaJuego>
         Evento.objeto => (Efecto.objeto, 2),
         Evento.poder || Evento.onda || Evento.escudo => (Efecto.poder, 2),
         Evento.mareo => (Efecto.mareo, 3),
+        Evento.superEfectivo => (Efecto.tesoro, 4),
+        Evento.inmune => (Efecto.golpe, 1),
+        Evento.rastroPerdido => (null, 1),
         Evento.alerta || Evento.avisoPared => (Efecto.alerta, 2),
         Evento.avancePared => (null, 2),
         Evento.golpe || Evento.perdio => (Efecto.golpe, 2),
@@ -233,6 +238,15 @@ class _PantallaJuegoState extends State<PantallaJuego>
           ),
       ],
       acciones: (context) => [
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PantallaGuia(animal: animal),
+            ),
+          ),
+          icon: const Icon(Icons.menu_book),
+          label: const Text('Guía'),
+        ),
         FilledButton(
           autofocus: true,
           onPressed: () => Navigator.pop(context),
@@ -304,10 +318,14 @@ class _PantallaJuegoState extends State<PantallaJuego>
     final perfecto = estrellas == Partida.totalTesoros;
     final esUltimo = _nivel == totalNiveles - 1;
     final disculpa = _partida.refugio.disculpa;
+    final marca = Marca(tiempo: _partida.tiempo, puntos: _partida.puntos);
     await _estado.guardarResultado(_nivel, estrellas, _partida.inventario);
+    final mejora = await _estado.anotarMarca(_nivel, marca);
+    final mejor = _estado.records.de(_estado.nombre, _nivel)!;
     if (!mounted) return;
     _estado.guia.decir(
-      '¡Refugio completado! $estrellas de 3 estrellas. El Gavilán Gris dice: '
+      '¡Refugio completado! $estrellas de 3 estrellas, ${marca.hablada}. '
+      '${mejora.hay ? '¡Nuevo récord! ' : ''}El Gavilán Gris dice: '
       '$disculpa ${perfecto && !esUltimo ? 'Elige un premio.' : ''}',
     );
     _resolver(
@@ -327,6 +345,8 @@ class _PantallaJuegoState extends State<PantallaJuego>
                 ),
             ],
           ),
+          const SizedBox(height: 8),
+          _Resultado(marca: marca, mejor: mejor, mejora: mejora),
           const SizedBox(height: 12),
           _dice(Sprites.gavilan, '«$disculpa»'),
           if (esUltimo)
@@ -699,6 +719,79 @@ class _PantallaJuegoState extends State<PantallaJuego>
             value: _visionAnimal,
             onChanged: (_) => _alternarVision(),
           ),
+      ],
+    );
+  }
+}
+
+/// Tiempo y puntos de la partida, con aviso si se superó la marca.
+class _Resultado extends StatelessWidget {
+  const _Resultado({
+    required this.marca,
+    required this.mejor,
+    required this.mejora,
+  });
+
+  final Marca marca;
+  final Marca mejor;
+  final Mejora mejora;
+
+  @override
+  Widget build(BuildContext context) {
+    final colores = Theme.of(context).colorScheme;
+    Widget dato(IconData icono, String valor, String record) => Expanded(
+      child: Column(
+        children: [
+          Icon(icono, color: colores.primary),
+          Text(
+            valor,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+          ),
+          Text(record, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+    return Column(
+      children: [
+        if (mejora.hay)
+          Vivo(
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: colores.primary,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.emoji_events, color: colores.onPrimary),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '¡Nuevo récord!',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: colores.onPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            dato(Icons.timer, marca.reloj, 'Mejor: ${mejor.reloj}'),
+            dato(
+              Icons.military_tech,
+              '${marca.puntos} pts',
+              'Mejor: ${mejor.puntos}',
+            ),
+          ],
+        ),
       ],
     );
   }

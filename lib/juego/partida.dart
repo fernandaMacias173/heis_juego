@@ -26,7 +26,18 @@ enum Direccion {
       Casilla(c.x + dx * pasos, c.y + dy * pasos);
 }
 
-enum Terreno { camino, obstaculo, agua, puente }
+enum Terreno {
+  camino,
+  obstaculo,
+  agua,
+  puente,
+
+  /// Se puede pisar y sirve de escondite.
+  arbusto;
+
+  bool get transitable => this != obstaculo && this != agua;
+  bool get tapaLaVista => this == obstaculo || this == arbusto;
+}
 
 /// Cinco niveles de cercanía; `intensidad` también define la vibración.
 enum Calor {
@@ -96,7 +107,16 @@ enum Evento {
   onda,
   escudo,
   mareo,
+
+  /// Mareo con la debilidad del animal.
+  superEfectivo,
+
+  /// El objeto no le hace nada.
+  inmune,
   alerta,
+
+  /// Dejó de verte y te busca.
+  rastroPerdido,
   golpe,
   avisoPared,
   avancePared,
@@ -123,11 +143,16 @@ class Patrulla {
   int _sentido = 1;
   int _persecucion = 0;
   int _descanso = 0;
+  int _busqueda = 0;
+
+  /// Último lugar donde vio al héroe.
+  Casilla? _rastro;
   int _mareado = 0;
   int _acumulado = 0;
 
   bool get mareado => _mareado > 0;
   bool get persiguiendo => _persecucion > 0;
+  bool get buscando => _busqueda > 0;
 }
 
 class Partida {
@@ -154,6 +179,7 @@ class Partida {
               '#' => Terreno.obstaculo,
               '~' => Terreno.agua,
               '=' => Terreno.puente,
+              '*' => Terreno.arbusto,
               'S' => _marcar(() => inicio = Casilla(x, y)),
               'P' => _marcar(() => puerta = Casilla(x, y)),
               'a' => _marcar(() => a = Casilla(x, y)),
@@ -211,6 +237,10 @@ class Partida {
   int mana = 0;
   int usos;
   int estrellas = 0;
+
+  /// Tiempo de juego, sin contar las pausas.
+  int tiempo = 0;
+  int objetosRecogidos = 0;
   bool escudo = false;
   bool ganada = false;
   bool perdida = false;
@@ -226,6 +256,15 @@ class Partida {
 
   int get columnas => _terreno.first.length;
   int get filas => _terreno.length;
+  bool get escondido => terrenoEn(posicion) == Terreno.arbusto;
+
+  /// 1000 por estrella, 200 por objeto y hasta 1200 por rapidez (se pierden 10
+  /// por segundo). Un huevo más siempre vale casi tanto como ir volando.
+  int get puntos =>
+      estrellas * 1000 +
+      objetosRecogidos * 200 +
+      max(0, 1200 - tiempo ~/ 1000 * 10);
+
   bool get terminada => ganada || perdida;
   bool get protegido => _invulnerable > 0;
   bool get peligroInminente => reglas.pared && _tiempoPared <= _avisoPared;
@@ -240,9 +279,7 @@ class Partida {
   bool _dentro(Casilla c) =>
       c.x >= 0 && c.y >= 0 && c.x < columnas && c.y < filas;
   bool libre(Casilla c) =>
-      _dentro(c) &&
-      !cubierta(c) &&
-      (terrenoEn(c) == Terreno.camino || terrenoEn(c) == Terreno.puente);
+      _dentro(c) && !cubierta(c) && terrenoEn(c).transitable;
 
   // --- Acciones del jugador ------------------------------------------------
 
@@ -260,7 +297,8 @@ class Partida {
       Suceso(
         Evento.paso,
         '${calor.frase} '
-        '${pasosRestantes < antes ? 'Te acercas.' : 'Te alejas.'}',
+        '${pasosRestantes < antes ? 'Te acercas.' : 'Te alejas.'}'
+        '${escondido ? ' Aquí estás escondido.' : ''}',
         destino,
       ),
     ];
@@ -320,7 +358,10 @@ class Partida {
       Objeto.aji => _correr('¡Impulso!', marea: true),
       Objeto.mora => _ponerEscudo(),
     };
-    if (sucesos.any((s) => s.evento != Evento.informe)) {
+    // Descubrir que algo no le afecta no cuesta el objeto.
+    if (sucesos.any(
+      (s) => s.evento != Evento.informe && s.evento != Evento.inmune,
+    )) {
       inventario[objeto] = cantidad - 1;
     }
     return sucesos;
@@ -330,9 +371,13 @@ class Partida {
   String describir() {
     final salidas = [
       for (final d in Direccion.values)
-        if (libre(d.desde(posicion))) d.texto,
+        if (libre(d.desde(posicion)))
+          terrenoEn(d.desde(posicion)) == Terreno.arbusto
+              ? '${d.texto} a un arbusto'
+              : d.texto,
     ];
-    return '$textoPosicion ${calor.frase} '
+    return '$textoPosicion ${escondido ? 'Estás en un arbusto. ' : ''}'
+        '${calor.frase} '
         'Puedes ir ${salidas.join(', ')}. ${_dondeAnimal()} '
         'La puerta está en la fila ${puerta.y + 1}, columna ${puerta.x + 1}.';
   }
@@ -346,6 +391,7 @@ class Partida {
   List<Suceso> avanzar(int ms) {
     if (terminada) return const [];
     final sucesos = <Suceso>[];
+    tiempo += ms;
     _invulnerable = max(0, _invulnerable - ms);
 
     final a = animal;
@@ -375,9 +421,13 @@ class Partida {
 
   List<Suceso> _moverAnimal(Patrulla a) {
     if (a._descanso > 0) a._descanso--;
-    if (a._persecucion == 0 && a._descanso == 0 && _teVe(a)) {
+    final teVe = _teVe(a);
+    if (!a.persiguiendo && a._descanso == 0 && teVe) {
       // Avisa y espera un turno: siempre hay tiempo de reaccionar.
-      a._persecucion = 4;
+      a
+        .._persecucion = 8
+        .._busqueda = 0
+        .._rastro = posicion;
       return [
         Suceso(
           Evento.alerta,
@@ -386,10 +436,28 @@ class Partida {
         ),
       ];
     }
-    if (a._persecucion > 0) {
-      a._persecucion--;
-      if (a._persecucion == 0) a._descanso = 5;
+    if (a.persiguiendo) {
+      if (!teVe) {
+        a
+          .._persecucion = 0
+          .._busqueda = 4;
+        return [
+          Suceso(
+            Evento.rastroPerdido,
+            '${zona.animal.nombreInicial} perdió tu rastro.',
+            a.posicion,
+          ),
+        ];
+      }
+      a
+        .._rastro = posicion
+        .._persecucion -= 1;
+      if (!a.persiguiendo) a._descanso = 5; // Se cansó.
       _acercar(a, posicion);
+    } else if (a.buscando) {
+      // Curiosea donde te vio por última vez y luego vuelve a su ronda.
+      a._busqueda--;
+      _acercar(a, a._rastro!);
     } else if (a.posicion == a.ruta[a._indice]) {
       final siguiente = a._indice + a._sentido;
       if (siguiente < 0 ||
@@ -409,9 +477,13 @@ class Partida {
     return const [];
   }
 
-  /// Un paso por el camino más corto, sin pisar la puerta.
+  /// Un paso por el camino más corto, sin pisar la puerta. Si no persigue,
+  /// rodea el arbusto del héroe: esconderse bien siempre funciona.
   void _acercar(Patrulla a, Casilla meta) {
-    final pasos = _medir({meta}, evita: puerta);
+    final pasos = _medir(
+      {meta},
+      evita: {puerta, if (escondido && !a.persiguiendo) posicion},
+    );
     final actual = pasos[a.posicion];
     if (actual == null) return;
     for (final d in Direccion.values) {
@@ -422,17 +494,34 @@ class Partida {
     }
   }
 
-  /// Línea recta de hasta 4 casillas sin obstáculos en medio.
+  /// En su ronda solo descubre en línea recta, hasta 4 casillas. Si ya
+  /// persigue, sigue con la mirada en cualquier dirección hasta 5.
   bool _teVe(Patrulla a) {
     if (protegido) return false;
-    for (final d in Direccion.values) {
-      for (var i = 1; i <= 4; i++) {
-        final c = d.desde(a.posicion, i);
-        if (!_dentro(c) || terrenoEn(c) == Terreno.obstaculo) break;
-        if (c == posicion) return true;
-      }
+    final distancia = _distancia(a.posicion, posicion);
+    if (a.persiguiendo) {
+      // Meterse en un arbusto con el animal al lado no engaña a nadie.
+      if (escondido && distancia > 1) return false;
+      return distancia <= 5 && _vistaLibre(a.posicion, posicion);
     }
-    return false;
+    final enLinea = a.posicion.x == posicion.x || a.posicion.y == posicion.y;
+    return !escondido &&
+        enLinea &&
+        distancia <= 4 &&
+        _vistaLibre(a.posicion, posicion);
+  }
+
+  /// Recorre la recta entre dos casillas buscando rocas o arbustos en medio.
+  bool _vistaLibre(Casilla a, Casilla b) {
+    final pasos = max((a.x - b.x).abs(), (a.y - b.y).abs());
+    for (var i = 1; i < pasos; i++) {
+      final c = Casilla(
+        (a.x + (b.x - a.x) * i / pasos).round(),
+        (a.y + (b.y - a.y) * i / pasos).round(),
+      );
+      if (terrenoEn(c).tapaLaVista) return false;
+    }
+    return true;
   }
 
   List<Suceso> _subirPared() {
@@ -497,11 +586,15 @@ class Partida {
     final a = animal!;
     a
       .._persecucion = 0
+      .._busqueda = 0
       .._descanso = 5;
     if (escudo) {
       escudo = false;
       _invulnerable = 600;
-      return [Suceso(Evento.escudo, 'Tu escudo te protegió.'), _marear()];
+      return [
+        Suceso(Evento.escudo, 'Tu escudo te protegió.'),
+        _probar(Objeto.mora),
+      ];
     }
     final sucesos = _recibirDano('${zona.animal.nombreInicial} te empujó.');
     if (empujar && !perdida) {
@@ -534,14 +627,29 @@ class Partida {
     return [Suceso(Evento.perdio, causa, posicion)];
   }
 
-  Suceso _marear() {
+  /// Efecto de un objeto sobre el animal, según su debilidad.
+  Suceso _probar(Objeto objeto) {
+    final especie = zona.animal;
+    if (objeto == especie.inmune) {
+      return Suceso(
+        Evento.inmune,
+        '¡No le afecta! ${especie.porQueInmune}',
+        animal!.posicion,
+      );
+    }
+    return _marear(fuerte: objeto == especie.debilidad);
+  }
+
+  Suceso _marear({bool fuerte = false}) {
     final a = animal!;
     a
-      .._mareado = reglas.mareo
+      .._mareado = reglas.mareo * (fuerte ? 2 : 1)
       .._persecucion = 0
+      .._busqueda = 0
       .._acumulado = 0;
     return Suceso(
-      Evento.mareo,
+      fuerte ? Evento.superEfectivo : Evento.mareo,
+      '${fuerte ? '¡Súper efectivo! ' : ''}'
       '${zona.animal.nombreInicial} quedó viendo estrellitas.',
       a.posicion,
     );
@@ -552,7 +660,12 @@ class Partida {
     if (a == null || a.mareado || _distancia(a.posicion, posicion) > 3) {
       return _informe('La onda no alcanzaría a nadie. ${_dondeAnimal()}');
     }
-    return [Suceso(Evento.onda, '¡Onda de choque!', posicion), _marear()];
+    final efecto = _probar(Objeto.pescado);
+    return [
+      if (efecto.evento != Evento.inmune)
+        Suceso(Evento.onda, '¡Onda de choque!', posicion),
+      efecto,
+    ];
   }
 
   List<Suceso> _ponerEscudo() {
@@ -591,11 +704,14 @@ class Partida {
       if (!libre(destino)) break;
       if (_chocaCon(destino)) {
         if (!marea) break;
-        sucesos.add(_marear());
+        final efecto = _probar(Objeto.aji);
+        sucesos.add(efecto);
+        if (efecto.evento == Evento.inmune) break; // No lo deja pasar.
       }
       sucesos.addAll(_pisar(destino));
     }
     if (posicion == origen) {
+      if (sucesos.isNotEmpty) return sucesos;
       return _informe('No hay espacio ${mirando.texto}.');
     }
     return [Suceso(Evento.poder, '$grito ${calor.frase}', origen), ...sucesos];
@@ -627,6 +743,7 @@ class Partida {
     }
     final objeto = objetos.remove(c);
     if (objeto != null) {
+      objetosRecogidos++;
       inventario[objeto] = (inventario[objeto] ?? 0) + 1;
       sucesos.add(
         Suceso(
@@ -682,7 +799,12 @@ class Partida {
       }
     }
     lugares.removeWhere(tesoros.contains);
-    final tipos = [...Objeto.values]..shuffle(azar);
+    // Uno es siempre la debilidad del animal; el otro, al azar.
+    final debilidad = zona.animal.debilidad;
+    final otros = [...Objeto.values]
+      ..remove(debilidad)
+      ..shuffle(azar);
+    final tipos = [debilidad, otros.first];
     for (var i = 0; i < 2; i++) {
       objetos[lugares[i]] = tipos[i];
     }
@@ -695,13 +817,16 @@ class Partida {
   }
 
   /// Recorrido en anchura: pasos mínimos desde cualquiera de los [origenes].
-  Map<Casilla, int> _medir(Set<Casilla> origenes, {Casilla? evita}) {
+  Map<Casilla, int> _medir(
+    Set<Casilla> origenes, {
+    Set<Casilla> evita = const {},
+  }) {
     final pasos = {for (final o in origenes) o: 0};
     final cola = [...origenes];
     for (var i = 0; i < cola.length; i++) {
       for (final d in Direccion.values) {
         final c = d.desde(cola[i]);
-        if (libre(c) && c != evita && !pasos.containsKey(c)) {
+        if (libre(c) && !evita.contains(c) && !pasos.containsKey(c)) {
           pasos[c] = pasos[cola[i]]! + 1;
           cola.add(c);
         }
@@ -712,7 +837,7 @@ class Partida {
 
   /// Camino más corto entre dos casillas, ambas incluidas.
   List<Casilla> _camino(Casilla a, Casilla b) {
-    final pasos = _medir({b}, evita: puerta);
+    final pasos = _medir({b}, evita: {puerta});
     final ruta = [a];
     while (ruta.last != b) {
       ruta.add(

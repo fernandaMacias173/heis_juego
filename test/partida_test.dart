@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:heis_juego/estado/progreso.dart';
+import 'package:heis_juego/estado/records.dart';
 import 'package:heis_juego/juego/partida.dart';
 import 'package:heis_juego/modelos/heroe.dart';
 import 'package:heis_juego/modelos/modo_acceso.dart';
@@ -25,19 +26,21 @@ Partida _partida({
   bool pared = false,
   Ventaja? ventaja,
   Map<Objeto, int> inventario = const {},
+  Animal animal = Animal.cangrejo,
+  List<String> mapa = _abierto,
 }) {
   final p = Partida(
-    zona: const Zona(
+    zona: Zona(
       nombre: 'Prueba',
       provincia: '',
       region: Region.costa,
-      animal: Animal.cangrejo,
+      animal: animal,
       lon: 0,
       lat: 0,
       historia: '',
-      refugios: [],
+      refugios: const [],
     ),
-    refugio: const Refugio(TipoRefugio.sendero, 'Prueba', '', _abierto),
+    refugio: Refugio(TipoRefugio.sendero, 'Prueba', '', mapa),
     heroe: heroe,
     reglas: Reglas.para(modo, pared: pared),
     ventaja: ventaja,
@@ -110,37 +113,135 @@ void main() {
     expect(p.mana, 2, reason: 'lejos no gasta');
   });
 
-  test('los objetos se guardan y los tres marean al animal', () {
-    final p = _partida(inventario: {for (final o in Objeto.values) o: 1});
+  test('los objetos se recogen, se guardan y lejos no se gastan', () {
+    final p = _partida(inventario: {Objeto.aji: 1, Objeto.pescado: 1});
     p.tesoros
       ..clear()
       ..add(const Casilla(6, 7));
     p.objetos[const Casilla(3, 6)] = Objeto.aji;
     p.mover(Direccion.arriba);
     expect(p.inventario[Objeto.aji], 2);
-
+    expect(p.objetosRecogidos, 1);
     p.usarObjeto(Objeto.pescado);
-    expect(p.inventario[Objeto.pescado], 1, reason: 'lejos no se gasta');
+    expect(p.inventario[Objeto.pescado], 1);
+  });
 
-    p.posicion = const Casilla(0, 5);
-    p.usarObjeto(Objeto.pescado);
-    expect(p.animal!.mareado, isTrue);
-    expect(p.inventario[Objeto.pescado], 0);
+  test('cada animal: una debilidad, una inmunidad y lo demás normal', () {
+    /// Prueba [o] contra [a] con el animal justo encima del héroe.
+    (List<Suceso>, Partida) usar(Animal a, Objeto o) {
+      final p = _partida(animal: a, inventario: {o: 1});
+      p.tesoros
+        ..clear()
+        ..add(const Casilla(6, 7));
+      p.posicion = const Casilla(0, 4);
+      p.animal!.posicion = const Casilla(0, 3);
+      final s = p.usarObjeto(o);
+      if (o == Objeto.mora) s.addAll(p.mover(Direccion.arriba));
+      return (s, p);
+    }
 
-    p.avanzar(6100);
-    p.posicion = const Casilla(0, 4);
-    p.animal!.posicion = const Casilla(0, 3);
-    p.mirando = Direccion.arriba;
-    p.usarObjeto(Objeto.aji);
-    expect(p.animal!.mareado, isTrue);
-    expect(p.posicion, const Casilla(0, 1));
+    for (final a in Animal.values) {
+      expect(a.debilidad, isNot(a.inmune));
+      for (final o in Objeto.values) {
+        final (s, p) = usar(a, o);
+        final donde = '${a.name} con ${o.name}';
+        expect(_hubo(s, Evento.superEfectivo), o == a.debilidad, reason: donde);
+        expect(_hubo(s, Evento.inmune), o == a.inmune, reason: donde);
+        expect(p.animal!.mareado, o != a.inmune, reason: donde);
+        expect(p.energia, 3, reason: donde);
+        // Lo que no le afecta no se gasta; el escudo sí, porque protegió.
+        final gastado = o != a.inmune || o == Objeto.mora;
+        expect(p.inventario[o], gastado ? 0 : 1, reason: donde);
+        // El mareo normal dura 6 s; el súper efectivo, 12 s.
+        p.avanzar(6500);
+        expect(p.animal!.mareado, o == a.debilidad, reason: donde);
+      }
+    }
+  });
 
-    p.avanzar(6100);
-    p.usarObjeto(Objeto.mora);
-    p.animal!.posicion = const Casilla(0, 2);
-    final s = p.mover(Direccion.abajo);
-    expect(_hubo(s, Evento.mareo), isTrue);
-    expect((p.energia, p.escudo), (3, false));
+  group('sigilo', () {
+    const mapa = [
+      '...P...',
+      '.......',
+      '.......',
+      'a....b.',
+      '.#.....',
+      '..*....',
+      '.......',
+      '...S...',
+    ];
+
+    test('un arbusto esconde del animal que patrulla', () {
+      final p = _partida(mapa: mapa)..posicion = const Casilla(2, 5);
+      p.animal!.posicion = const Casilla(2, 3);
+      expect(p.escondido, isTrue);
+      expect(_hubo(p.avanzar(900), Evento.alerta), isFalse);
+      p.posicion = const Casilla(3, 6);
+      p.animal!.posicion = const Casilla(3, 3);
+      expect(_hubo(p.avanzar(900), Evento.alerta), isTrue);
+    });
+
+    test('una roca o un arbusto en medio tapan la vista', () {
+      final p = _partida(mapa: mapa)..posicion = const Casilla(1, 5);
+      p.animal!.posicion = const Casilla(1, 3);
+      expect(_hubo(p.avanzar(900), Evento.alerta), isFalse);
+      p.posicion = const Casilla(2, 6);
+      p.animal!.posicion = const Casilla(2, 3);
+      expect(_hubo(p.avanzar(900), Evento.alerta), isFalse);
+    });
+
+    test('al esconderse a tiempo pierde el rastro, busca y vuelve', () {
+      final p = _partida(mapa: mapa)..posicion = const Casilla(2, 6);
+      p.animal!.posicion = const Casilla(5, 6);
+      expect(_hubo(p.avanzar(900), Evento.alerta), isTrue);
+      expect(p.animal!.persiguiendo, isTrue);
+      p.mover(Direccion.arriba);
+      expect(_hubo(p.avanzar(900), Evento.rastroPerdido), isTrue);
+      expect(p.animal!.buscando, isTrue);
+      final despues = [for (var i = 0; i < 20; i++) ...p.avanzar(900)];
+      expect(_hubo(despues, Evento.golpe), isFalse);
+      expect(p.animal!.buscando, isFalse);
+      expect(p.animal!.posicion.y, 3, reason: 'volvió a su ronda');
+    });
+
+    test('con el animal al lado, el arbusto no sirve', () {
+      final p = _partida(mapa: mapa)..posicion = const Casilla(2, 6);
+      p.animal!.posicion = const Casilla(3, 6);
+      p.avanzar(900);
+      p.mover(Direccion.arriba);
+      p.animal!.posicion = const Casilla(3, 5);
+      expect(_hubo(p.avanzar(900), Evento.golpe), isTrue);
+    });
+  });
+
+  test('la puntuación premia huevos, objetos y rapidez', () {
+    final p = _partida()..animal = null;
+    p.estrellas = 2;
+    p.objetosRecogidos = 1;
+    p.avanzar(30000);
+    expect((p.tiempo, p.puntos), (30000, 2000 + 200 + 900));
+    p.avanzar(600000);
+    expect(p.puntos, 2200);
+  });
+
+  test('los récords guardan lo mejor de cada perfil', () {
+    var r = const Records();
+    const primera = Marca(tiempo: 65000, puntos: 2000);
+    expect(r.comparar('Ana', 0, primera).hay, isFalse);
+    r = r.con('Ana', 0, primera);
+    const rapida = Marca(tiempo: 40000, puntos: 1500);
+    final m = r.comparar('Ana', 0, rapida);
+    expect((m.tiempo, m.puntos), (true, false));
+    r = r
+        .con('Ana', 0, rapida)
+        .con('Luis', 0, const Marca(tiempo: 50000, puntos: 3000));
+    r = Records.deTexto(r.aTexto());
+    expect((r.de('Ana', 0)!.reloj, r.de('Ana', 0)!.puntos), ('0:40', 2000));
+    expect(r.perfiles, ['Luis', 'Ana']);
+    expect(r.lider(0), 'Luis');
+    expect(r.lider(1), isNull);
+    expect(primera.reloj, '1:05');
+    expect(Records.deTexto('roto').perfiles, isEmpty);
   });
 
   test('la pared avisa, avanza, empuja y al final obliga a reintentar', () {

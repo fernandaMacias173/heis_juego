@@ -8,6 +8,7 @@ class Paleta {
   const Paleta({
     required this.suelo,
     required this.obstaculo,
+    required this.arbusto,
     required this.agua,
     required this.puente,
     required this.trazo,
@@ -15,7 +16,7 @@ class Paleta {
     required this.espuma,
   });
 
-  final Color suelo, obstaculo, agua, puente, trazo;
+  final Color suelo, obstaculo, arbusto, agua, puente, trazo;
 
   /// Pared que avanza y su borde.
   final Color peligro, espuma;
@@ -23,6 +24,7 @@ class Paleta {
   static const _costa = Paleta(
     suelo: Color(0xFFF3DC9B),
     obstaculo: Color(0xFFA0826D),
+    arbusto: Color(0xFF5E9E4A),
     agua: Color(0xFF45B8D8),
     puente: Color(0xFFB9793F),
     trazo: Color(0xFF4A3420),
@@ -32,6 +34,7 @@ class Paleta {
   static const _sierra = Paleta(
     suelo: Color(0xFFC3CF8F),
     obstaculo: Color(0xFF7B7F92),
+    arbusto: Color(0xFF8A9A3C),
     agua: Color(0xFF6FA9D6),
     puente: Color(0xFFA97C50),
     trazo: Color(0xFF33383F),
@@ -41,6 +44,7 @@ class Paleta {
   static const _amazonia = Paleta(
     suelo: Color(0xFF86C46C),
     obstaculo: Color(0xFF2F7D46),
+    arbusto: Color(0xFF4FA83F),
     agua: Color(0xFF3F9C93),
     puente: Color(0xFF9A6A3A),
     trazo: Color(0xFF163322),
@@ -50,6 +54,7 @@ class Paleta {
   static const _cueva = Paleta(
     suelo: Color(0xFF8A7F98),
     obstaculo: Color(0xFF453D54),
+    arbusto: Color(0xFF5C8F6E),
     agua: Color(0xFF35568C),
     puente: Color(0xFFA9835A),
     trazo: Color(0xFF17121F),
@@ -62,6 +67,7 @@ class Paleta {
   static const nocturna = Paleta(
     suelo: Color(0xFF0B1026),
     obstaculo: Color(0xFFFFD93B),
+    arbusto: Color(0xFF4F6FD0),
     agua: Color(0xFF2F6BDE),
     puente: Color(0xFFFFF1A8),
     trazo: Color(0xFF9CC9FF),
