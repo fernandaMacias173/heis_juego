@@ -1,0 +1,54 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/semantics.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'estado/app_estado.dart';
+import 'pantallas/pantalla_accesibilidad.dart';
+import 'servicios/guia_service.dart';
+import 'servicios/sala_service.dart';
+import 'tema/app_tema.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // En web Flutter no publica el árbol de accesibilidad hasta que se lo piden.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+
+  final estado = AppEstado(guia: GuiaService(), salas: SalaLocalService());
+  await estado.cargar();
+  runApp(HeisApp(estado: estado));
+}
+
+class HeisApp extends StatelessWidget {
+  const HeisApp({super.key, required this.estado});
+
+  final AppEstado estado;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScope(
+      estado: estado,
+      child: ListenableBuilder(
+        listenable: estado,
+        builder: (context, _) => MaterialApp(
+          title: 'Heis: aventura por Ecuador',
+          debugShowCheckedModeBanner: false,
+          theme: AppTema.para(estado.modo),
+          builder: (context, child) {
+            final media = MediaQuery.of(context);
+            // En web esta bandera se activa siempre junto con la semántica, así
+            // que solo es fiable en Android (TalkBack).
+            estado.guia.lectorPantalla = !kIsWeb && media.accessibleNavigation;
+            return MediaQuery(
+              data: media.copyWith(
+                disableAnimations:
+                    media.disableAnimations || estado.modo.sinAnimaciones,
+              ),
+              child: child!,
+            );
+          },
+          home: const PantallaAccesibilidad(),
+        ),
+      ),
+    );
+  }
+}

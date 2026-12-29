@@ -1,0 +1,242 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../estado/app_estado.dart';
+import '../modelos/heroe.dart';
+import '../modelos/sala.dart';
+import '../servicios/sala_service.dart';
+import '../widgets/pantalla_base.dart';
+import '../widgets/pixel_sprite.dart';
+import '../widgets/tarjeta_opcion.dart';
+import 'pantalla_mapa.dart';
+
+/// Pantalla 3. Modo de juego (solo o en sala) y héroe.
+class PantallaSeleccion extends StatefulWidget {
+  const PantallaSeleccion({super.key});
+
+  @override
+  State<PantallaSeleccion> createState() => _PantallaSeleccionState();
+}
+
+class _PantallaSeleccionState extends State<PantallaSeleccion> {
+  late final AppEstado _estado = AppScope.leer(context);
+  final _codigo = TextEditingController();
+  late bool _conAmigos = _estado.sala != null;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _estado.guia.decir(
+        'Hola, ${_estado.nombre}. Elige si juegas solo o con amigos, y luego '
+        'tu personaje.',
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _codigo.dispose();
+    super.dispose();
+  }
+
+  void _elegirModalidad(bool conAmigos) {
+    setState(() => _conAmigos = conAmigos);
+    if (!conAmigos) _estado.salirDeSala();
+    _estado.guia.vibrar(1);
+    _estado.guia.decir(
+      conAmigos
+          ? 'Sala con amigos. Crea una sala o escribe un código.'
+          : 'Jugar solo.',
+    );
+  }
+
+  /// Crea o busca la sala y anuncia el resultado.
+  Future<void> _abrirSala(Future<void> Function() accion) async {
+    try {
+      await accion();
+      final sala = _estado.sala!;
+      _estado.guia.vibrar(2);
+      // Separado por comas para que la voz lo deletree.
+      _estado.guia.decir(
+        'Estás en la sala ${sala.codigo.split('').join(', ')}. '
+        '${sala.jugadores.length} de ${Sala.maxJugadores} jugadores.',
+      );
+    } on SalaException catch (e) {
+      _estado.guia.vibrar(3);
+      _estado.guia.decir(e.mensaje);
+    }
+  }
+
+  void _elegirHeroe(Heroe heroe) {
+    _estado.elegirHeroe(heroe);
+    _estado.guia.vibrar(1);
+    _estado.guia.decir(
+      '${heroe.nombre}. ${heroe.historia} ${heroe.habilidad}: ${heroe.efecto}.',
+    );
+  }
+
+  void _jugar() {
+    if (_conAmigos && _estado.sala == null) {
+      _estado.guia.vibrar(3);
+      _estado.guia.decir('Primero crea una sala o únete con un código.');
+      return;
+    }
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const PantallaMapa()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final estado = AppScope.of(context);
+    final colores = Theme.of(context).colorScheme;
+    return PantallaBase(
+      titulo: 'Prepara tu aventura',
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                TarjetaOpcion(
+                  titulo: 'Jugar solo',
+                  detalle: 'Explora a tu ritmo',
+                  elegida: !_conAmigos,
+                  lateral: Icon(Icons.person, size: 44, color: colores.primary),
+                  onTap: () => _elegirModalidad(false),
+                ),
+                const SizedBox(height: 10),
+                TarjetaOpcion(
+                  titulo: 'Sala con amigos',
+                  detalle: 'Hasta 4 jugadores con un código',
+                  elegida: _conAmigos,
+                  lateral: Icon(Icons.groups, size: 44, color: colores.primary),
+                  onTap: () => _elegirModalidad(true),
+                ),
+                if (_conAmigos)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: estado.sala == null
+                        ? _formularioSala()
+                        : _DetalleSala(sala: estado.sala!),
+                  ),
+                if (_conAmigos && !estado.salas.enLinea)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Versión de prueba: por ahora las salas existen solo en '
+                      'este dispositivo.',
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 24, bottom: 12),
+                  child: Semantics(
+                    header: true,
+                    child: const Text(
+                      'Elige tu personaje',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                for (final heroe in Heroe.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TarjetaOpcion(
+                      titulo: heroe.nombre,
+                      detalle: heroe.historia,
+                      extra: '${heroe.habilidad}: ${heroe.efecto}',
+                      elegida: estado.heroe == heroe,
+                      lateral: PixelSprite(heroe.sprite, lado: 72),
+                      onTap: () => _elegirHeroe(heroe),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _jugar,
+                child: Text('Jugar con ${estado.heroe.nombre}'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _formularioSala() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FilledButton.icon(
+        onPressed: () => _abrirSala(_estado.crearSala),
+        icon: const Icon(Icons.add),
+        label: const Text('Crear sala'),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _codigo,
+        maxLength: 4,
+        textCapitalization: TextCapitalization.characters,
+        decoration: const InputDecoration(
+          labelText: 'Código de tu amigo',
+          prefixIcon: Icon(Icons.key),
+        ),
+        onSubmitted: (_) => _unirse(),
+      ),
+      OutlinedButton(onPressed: _unirse, child: const Text('Unirme')),
+    ],
+  );
+
+  void _unirse() => _abrirSala(() => _estado.unirseASala(_codigo.text));
+}
+
+/// Código grande, jugadores conectados y puestos libres.
+class _DetalleSala extends StatelessWidget {
+  const _DetalleSala({required this.sala});
+
+  final Sala sala;
+
+  @override
+  Widget build(BuildContext context) {
+    final colores = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Código de la sala', textAlign: TextAlign.center),
+        Text(
+          sala.codigo,
+          semanticsLabel: sala.codigo.split('').join(', '),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 44,
+            letterSpacing: 10,
+            fontWeight: FontWeight.w900,
+            color: colores.primary,
+          ),
+        ),
+        for (var i = 0; i < Sala.maxJugadores; i++)
+          if (i < sala.jugadores.length)
+            ListTile(
+              leading: PixelSprite(sala.jugadores[i].heroe.sprite, lado: 40),
+              title: Text(sala.jugadores[i].nombre),
+              subtitle: Text(sala.jugadores[i].heroe.nombre),
+            )
+          else
+            const ListTile(
+              leading: Icon(Icons.person_add_alt, size: 40),
+              title: Text('Puesto libre'),
+            ),
+        OutlinedButton(
+          onPressed: AppScope.of(context).salirDeSala,
+          child: const Text('Salir de la sala'),
+        ),
+      ],
+    );
+  }
+}
