@@ -18,10 +18,10 @@ class Tocable extends StatefulWidget {
   final String? etiqueta;
 
   @override
-  State<Tocable> createState() => _TocableState();
+  State<Tocable> createState() => TocableState();
 }
 
-class _TocableState extends State<Tocable> with SingleTickerProviderStateMixin {
+class TocableState extends State<Tocable> with SingleTickerProviderStateMixin {
   late final _salto = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 450),
@@ -33,7 +33,8 @@ class _TocableState extends State<Tocable> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  void _tocar() {
+  /// Salta y avisa, como si lo hubieran tocado.
+  void tocar() {
     if (!MediaQuery.disableAnimationsOf(context)) _salto.forward(from: 0);
     widget.onTap();
   }
@@ -44,7 +45,7 @@ class _TocableState extends State<Tocable> with SingleTickerProviderStateMixin {
     label: widget.etiqueta,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: _tocar,
+      onTap: tocar,
       child: AnimatedBuilder(
         animation: _salto,
         child: widget.child,

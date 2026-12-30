@@ -15,6 +15,7 @@ import '../modelos/podio.dart';
 import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
+import '../tema/movil.dart';
 import '../widgets/escena.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/formas_calor.dart';
@@ -243,11 +244,52 @@ class _PantallaJuegoState extends State<PantallaJuego>
           scrollable: true,
           actionsOverflowButtonSpacing: 10,
           title: Text(titulo, textAlign: TextAlign.center),
+          insetPadding: esMovil(context)
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+              : null,
+          titlePadding: esApaisado(context)
+              ? const EdgeInsets.fromLTRB(20, 12, 20, 0)
+              : null,
+          contentPadding: esMovil(context)
+              ? const EdgeInsets.fromLTRB(18, 12, 18, 12)
+              : null,
+          actionsPadding: esMovil(context)
+              ? const EdgeInsets.fromLTRB(16, 4, 16, 14)
+              : null,
           content: Column(mainAxisSize: MainAxisSize.min, children: contenido),
-          actions: acciones(context),
+          actions: _ordenar(context, acciones(context)),
         ),
       ),
     );
+  }
+
+  /// En móvil los botones ocupan todo el ancho: apilados, o en fila si el
+  /// teléfono está acostado.
+  List<Widget> _ordenar(BuildContext context, List<Widget> botones) {
+    if (!esMovil(context)) return botones;
+    if (esApaisado(context)) {
+      return [
+        Row(
+          children: [
+            for (final (i, b) in botones.indexed) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: b),
+            ],
+          ],
+        ),
+      ];
+    }
+    return [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, b) in botones.indexed) ...[
+            if (i > 0) const SizedBox(height: 10),
+            b,
+          ],
+        ],
+      ),
+    ];
   }
 
   Widget _dice(String sprite, String texto) => Padding(
@@ -636,6 +678,8 @@ class _PantallaJuegoState extends State<PantallaJuego>
   @override
   Widget build(BuildContext context) {
     final modo = _estado.modo;
+    final movil = esMovil(context);
+    final apaisado = esApaisado(context);
     VoidCallback paso(Direccion d) =>
         () => _mover(d);
     return CallbackShortcuts(
@@ -668,28 +712,31 @@ class _PantallaJuegoState extends State<PantallaJuego>
       child: Focus(
         autofocus: true,
         child: PantallaBase(
-          titulo: _turno == null || _enLinea
-              ? _partida.refugio.nombre
-              : 'Turno de ${_turno!.nombre}',
-          anchoMaximo: 960,
+          titulo: _titulo,
+          anchoMaximo: apaisado ? double.infinity : 960,
+          sinBarra: apaisado,
           subtitulosFijos: true,
-          acciones: [
-            IconButton(
-              tooltip: 'Pausa',
-              onPressed: _pausar,
-              icon: const Icon(Icons.pause),
-            ),
-          ],
+          acciones: [_botonPausa()],
           child: LayoutBuilder(
             builder: (context, espacio) {
+              if (apaisado) return _apaisado(espacio);
+              final cruceta = !movil
+                  ? 58.0
+                  : espacio.maxWidth < 350
+                  ? 50.0
+                  : espacio.maxWidth >= 400 && espacio.maxHeight >= 700
+                  ? 64.0
+                  : 58.0;
+              // En teléfonos bajos el tablero importa más que el paisaje.
+              final conPaisaje = !movil || espacio.maxHeight >= 600;
               final ancho = espacio.maxWidth >= 720;
               // En vertical el paisaje va encima del tablero.
               final proporcion =
                   _partida.columnas /
-                  (_partida.filas + (ancho ? 0 : _altoPaisaje));
+                  (_partida.filas + (ancho || !conPaisaje ? 0 : _altoPaisaje));
               // Lo que ocupan marcador y controles en vertical.
               final resto =
-                  268.0 +
+                  (movil ? 284.0 + (cruceta - 58) * 3 : 268.0) +
                   (modo.describePosicion ? 60 : 0) +
                   (_puedeVerDeNoche ? 52 : 0);
               final anchoTablero = ancho
@@ -701,7 +748,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
                       espacio.maxWidth - 8,
                       (espacio.maxHeight - resto) * proporcion,
                     );
-              final lado = max(230.0, anchoTablero);
+              final lado = max(movil ? 156.0 : 230.0, anchoTablero);
               final tablero = SizedBox(width: lado, child: _tablero());
               return Center(
                 child: SingleChildScrollView(
@@ -723,7 +770,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
                                   const SizedBox(height: 14),
                                   _marcador(),
                                   const SizedBox(height: 14),
-                                  _controles(),
+                                  _controles(58),
                                 ],
                               ),
                             ),
@@ -733,13 +780,17 @@ class _PantallaJuegoState extends State<PantallaJuego>
                           children: [
                             _marcador(),
                             const SizedBox(height: 2),
-                            _paisaje(
-                              lado,
-                              lado / _partida.columnas * _altoPaisaje,
-                            ),
+                            if (conPaisaje)
+                              _paisaje(
+                                lado,
+                                max(
+                                  movil ? 48 : 0,
+                                  lado / _partida.columnas * _altoPaisaje,
+                                ),
+                              ),
                             tablero,
                             const SizedBox(height: 8),
-                            _controles(),
+                            _controles(cruceta),
                           ],
                         ),
                 ),
@@ -748,6 +799,77 @@ class _PantallaJuegoState extends State<PantallaJuego>
           ),
         ),
       ),
+    );
+  }
+
+  String get _titulo => _turno == null || _enLinea
+      ? _partida.refugio.nombre
+      : 'Turno de ${_turno!.nombre}';
+
+  Widget _botonPausa() => IconButton(
+    tooltip: 'Pausa',
+    onPressed: _pausar,
+    icon: const Icon(Icons.pause),
+  );
+
+  /// Teléfono acostado: cruceta para el pulgar izquierdo, tablero al centro
+  /// usando todo el alto y acciones para el derecho.
+  Widget _apaisado(BoxConstraints espacio) {
+    const izquierda = 192.0;
+    final tablero = min(
+      (espacio.maxHeight - 8) * _partida.columnas / _partida.filas,
+      espacio.maxWidth - izquierda - 180 - 24,
+    );
+    final derecha = min(320.0, espacio.maxWidth - izquierda - tablero - 24);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        SizedBox(
+          width: izquierda,
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const BackButton(),
+                      _botonPausa(),
+                      ...PantallaBase.botonesGuia(_estado.guia),
+                    ],
+                  ),
+                  Text(
+                    _titulo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _Flechas(onDireccion: _mover),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: tablero, child: _tablero()),
+        SizedBox(
+          width: derecha,
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  _marcador(),
+                  const SizedBox(height: 4),
+                  _acciones(),
+                  ..._extras(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -827,6 +949,9 @@ class _PantallaJuegoState extends State<PantallaJuego>
   Widget _marcador() {
     final colores = Theme.of(context).colorScheme;
     final p = _partida;
+    final icono = esMovil(context) && MediaQuery.sizeOf(context).width >= 350
+        ? 24.0
+        : 20.0;
     Widget fila(
       String etiqueta,
       int llenos,
@@ -841,7 +966,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < total; i++)
-              Icon(i < llenos ? lleno : vacio, size: 20, color: color),
+              Icon(i < llenos ? lleno : vacio, size: icono, color: color),
           ],
         ),
       ),
@@ -855,7 +980,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
             alignment: WrapAlignment.spaceBetween,
             spacing: 10,
             children: [
-              Estrellas(p.estrellas),
+              Estrellas(p.estrellas, lado: icono + 2),
               fila(
                 'Energía',
                 p.energia,
@@ -880,115 +1005,148 @@ class _PantallaJuegoState extends State<PantallaJuego>
     );
   }
 
-  Widget _controles() {
+  static final _compacto = ButtonStyle(
+    minimumSize: const WidgetStatePropertyAll(Size(64, 52)),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    ),
+    textStyle: const WidgetStatePropertyAll(
+      TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    ),
+  );
+
+  /// En móvil un texto que no cabe se encoge en vez de partirse.
+  Widget _ajustar(Widget texto) =>
+      esMovil(context) ? FittedBox(fit: BoxFit.scaleDown, child: texto) : texto;
+
+  Widget _controles(double cruceta) => Column(
+    children: [
+      Row(
+        children: [
+          _Flechas(onDireccion: _mover, lado: cruceta),
+          const SizedBox(width: 10),
+          Expanded(child: _acciones()),
+        ],
+      ),
+      ..._extras(),
+    ],
+  );
+
+  /// Habilidad, ataque y objetos.
+  Widget _acciones() {
     final p = _partida;
-    final compacto = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(64, 52)),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      ),
-      textStyle: const WidgetStatePropertyAll(
-        TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-      ),
-    );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        FilledButton(
+          style: _compacto,
+          onPressed: _habilidad,
+          child: Text(
+            '${p.heroe.habilidad} (${p.usos})',
+            semanticsLabel:
+                '${p.heroe.habilidad}. ${p.heroe.efecto}. Quedan '
+                '${p.usos} usos',
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: 6),
+        // Sigue activo sin maná: al tocarlo explica qué falta.
         Row(
           children: [
-            _Flechas(onDireccion: _mover),
-            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton(
-                    style: compacto,
-                    onPressed: _habilidad,
-                    child: Text(
-                      '${p.heroe.habilidad} (${p.usos})',
-                      semanticsLabel:
-                          '${p.heroe.habilidad}. ${p.heroe.efecto}. Quedan '
-                          '${p.usos} usos',
-                      textAlign: TextAlign.center,
-                    ),
+              child: OutlinedButton.icon(
+                style: _compacto,
+                onPressed: _atacar,
+                icon: Icon(
+                  p.mana >= Partida.costoAtaque
+                      ? Icons.flash_on
+                      : Icons.flash_off,
+                ),
+                label: _ajustar(
+                  Text(
+                    'Atacar',
+                    semanticsLabel:
+                        'Atacar para marear a ${p.zona.animal.nombre}. '
+                        'Cuesta 2 de maná, tienes ${p.mana}',
                   ),
-                  const SizedBox(height: 6),
-                  // Sigue activo sin maná: al tocarlo explica qué falta.
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: compacto,
-                          onPressed: _atacar,
-                          icon: Icon(
-                            p.mana >= Partida.costoAtaque
-                                ? Icons.flash_on
-                                : Icons.flash_off,
-                          ),
-                          label: Text(
-                            'Atacar',
-                            semanticsLabel:
-                                'Atacar para marear a ${p.zona.animal.nombre}. '
-                                'Cuesta 2 de maná, tienes ${p.mana}',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 58,
-                        child: _BotonObjeto(
-                          sprite: p.especial.sprite,
-                          nombre: p.especial.nombre,
-                          efecto: '${p.especial.poder}: ${p.especial.efecto}',
-                          cantidad: p.especiales,
-                          onTap: _especial,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      for (final o in Objeto.values)
-                        Expanded(
-                          child: _BotonObjeto(
-                            sprite: o.sprite,
-                            nombre: o.nombre,
-                            efecto: '${o.poder}: ${o.efecto}',
-                            cantidad: p.inventario[o] ?? 0,
-                            onTap: () => _usar(o),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            SizedBox(
+              width: 58,
+              child: _BotonObjeto(
+                sprite: p.especial.sprite,
+                nombre: p.especial.nombre,
+                efecto: '${p.especial.poder}: ${p.especial.efecto}',
+                cantidad: p.especiales,
+                onTap: _especial,
               ),
             ),
           ],
         ),
-        if (_estado.modo.describePosicion)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                style: compacto,
-                onPressed: _dondeEstoy,
-                child: const Text('¿Dónde estoy?'),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (final o in Objeto.values)
+              Expanded(
+                child: _BotonObjeto(
+                  sprite: o.sprite,
+                  nombre: o.nombre,
+                  efecto: '${o.poder}: ${o.efecto}',
+                  cantidad: p.inventario[o] ?? 0,
+                  onTap: () => _usar(o),
+                ),
               ),
-            ),
-          ),
-        if (_puedeVerDeNoche)
-          SwitchListTile(
-            dense: true,
-            title: const Text('Visión animal', style: TextStyle(fontSize: 16)),
-            secondary: const Icon(Icons.visibility),
-            value: _visionAnimal,
-            onChanged: (_) => _alternarVision(),
-          ),
+          ],
+        ),
       ],
     );
   }
+
+  /// Botones que solo salen en algunos modos o cuevas.
+  List<Widget> _extras() => [
+    if (_estado.modo.describePosicion)
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            style: _compacto,
+            onPressed: _dondeEstoy,
+            child: const Text('¿Dónde estoy?'),
+          ),
+        ),
+      ),
+    if (_puedeVerDeNoche && esApaisado(context))
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: SizedBox(
+          width: double.infinity,
+          child: Semantics(
+            toggled: _visionAnimal,
+            child: OutlinedButton.icon(
+              style: _compacto,
+              onPressed: _alternarVision,
+              icon: Icon(
+                _visionAnimal ? Icons.visibility : Icons.visibility_off,
+              ),
+              label: _ajustar(
+                Text('Visión animal: ${_visionAnimal ? 'sí' : 'no'}'),
+              ),
+            ),
+          ),
+        ),
+      )
+    else if (_puedeVerDeNoche)
+      SwitchListTile(
+        dense: true,
+        title: const Text('Visión animal', style: TextStyle(fontSize: 16)),
+        secondary: const Icon(Icons.visibility),
+        value: _visionAnimal,
+        onChanged: (_) => _alternarVision(),
+      ),
+  ];
 }
 
 /// Tiempo y puntos de la partida, con aviso si se superó la marca.
@@ -1185,14 +1343,15 @@ class _BotonObjeto extends StatelessWidget {
   }
 }
 
-/// Cruceta con botones de 58 px.
+/// Cruceta con botones de 58 px, o según el teléfono.
 class _Flechas extends StatelessWidget {
-  const _Flechas({required this.onDireccion});
+  const _Flechas({required this.onDireccion, this.lado = 58});
 
+  final double lado;
   final ValueChanged<Direccion> onDireccion;
 
   Widget _boton(Direccion d, IconData icono, String nombre) => SizedBox.square(
-    dimension: 58,
+    dimension: lado,
     child: IconButton.filled(
       iconSize: 34,
       style: IconButton.styleFrom(
@@ -1211,7 +1370,7 @@ class _Flechas extends StatelessWidget {
       Row(
         children: [
           _boton(Direccion.izquierda, Icons.arrow_back, 'Izquierda'),
-          const SizedBox(width: 58),
+          SizedBox(width: lado),
           _boton(Direccion.derecha, Icons.arrow_forward, 'Derecha'),
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../juego/partida.dart';
+import '../tema/movil.dart';
 
 /// Cada nivel de calor tiene una forma propia: cuadrado, rombo, triángulo,
 /// hexágono y estrella. El color solo refuerza. La escala va de azul a
@@ -60,14 +61,10 @@ class MedidorCalor extends StatelessWidget {
     excludeSemantics: true,
     child: Row(
       children: [
-        Expanded(
-          child: Text(
-            calor.texto,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-          ),
-        ),
+        Expanded(child: _nombre(esMovil(context))),
         SizedBox(
-          width: 200,
+          // Acostado, el medidor va en una columna angosta.
+          width: esApaisado(context) ? 130 : 200,
           height: 44,
           child: CustomPaint(
             painter: _PintorMedidor(
@@ -79,6 +76,22 @@ class MedidorCalor extends StatelessWidget {
       ],
     ),
   );
+
+  /// En móvil se encoge antes que partirse en dos líneas.
+  Widget _nombre(bool movil) {
+    final texto = Text(
+      calor.texto,
+      maxLines: movil ? 1 : null,
+      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+    );
+    return movil
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: texto,
+          )
+        : texto;
+  }
 }
 
 class _PintorMedidor extends CustomPainter {
@@ -89,13 +102,14 @@ class _PintorMedidor extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size s) {
+    final e = min(1.0, s.width / 200);
     for (final nivel in Calor.values) {
       final centro = Offset(s.width * (nivel.index + .5) / 5, s.height / 2);
       if (nivel.index <= calor.index) {
-        pintarForma(canvas, nivel, centro, nivel == calor ? 18 : 12);
+        pintarForma(canvas, nivel, centro, (nivel == calor ? 18 : 12) * e);
       } else {
         canvas.drawPath(
-          formaCalor(nivel, centro, 10),
+          formaCalor(nivel, centro, 10 * e),
           Paint()
             ..color = apagado
             ..style = PaintingStyle.stroke

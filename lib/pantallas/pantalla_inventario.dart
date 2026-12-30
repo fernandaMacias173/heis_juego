@@ -4,6 +4,7 @@ import '../estado/app_estado.dart';
 import '../modelos/mundo.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
+import '../tema/movil.dart';
 import '../widgets/articulo.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/personaje_interactivo.dart';
@@ -27,19 +28,31 @@ class BotonIr extends StatelessWidget {
   final String texto;
   final WidgetBuilder pantalla;
 
+  void _ir(BuildContext context) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute<void>(builder: pantalla));
+  }
+
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: () {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      Navigator.of(context)
-          .pushReplacement(MaterialPageRoute<void>(builder: pantalla));
-    },
-    icon: Icon(icono),
-    label: Text(
-      texto,
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
-    ),
-  );
+  Widget build(BuildContext context) {
+    // En teléfonos angostos solo cabe el ícono junto al título.
+    if (esMovil(context) && MediaQuery.sizeOf(context).width < 380) {
+      return IconButton(
+        tooltip: texto,
+        onPressed: () => _ir(context),
+        icon: Icon(icono),
+      );
+    }
+    return TextButton.icon(
+      onPressed: () => _ir(context),
+      icon: Icon(icono),
+      label: Text(
+        texto,
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+      ),
+    );
+  }
 }
 
 /// Armario con la ropa comprada y mochila con lo encontrado al explorar.

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
 import '../modelos/heroe.dart';
+import '../tema/movil.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/vivo.dart';
 import 'pantalla_seleccion.dart';
@@ -59,23 +60,29 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
   @override
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
+    final apaisado = esApaisado(context);
+    final lado = apaisado ? 56.0 : 96.0;
     return PantallaBase(
       titulo: '¿Quién juega?',
       anchoMaximo: 520,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: apaisado
+            ? const EdgeInsets.fromLTRB(20, 4, 20, 20)
+            : const EdgeInsets.all(20),
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SpriteVivo(Heroe.doki.sprite, lado: 96),
+              SpriteVivo(Heroe.doki.sprite, lado: lado),
               const SizedBox(width: 12),
-              SpriteVivo(Heroe.violeta.sprite, lado: 96, fase: .4),
+              SpriteVivo(Heroe.violeta.sprite, lado: lado, fase: .4),
             ],
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: apaisado ? 8 : 20),
           FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(64, 84)),
+            style: FilledButton.styleFrom(
+              minimumSize: Size(64, apaisado ? 64 : 84),
+            ),
             onPressed: () {
               _estado.entrarComoInvitado();
               _continuar();
@@ -86,7 +93,7 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
               style: TextStyle(fontSize: 21),
             ),
           ),
-          const SizedBox(height: 28),
+          SizedBox(height: apaisado ? 16 : 28),
           Text(
             'O entra con tu nombre',
             style: TextStyle(

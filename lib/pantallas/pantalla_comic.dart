@@ -4,6 +4,7 @@ import '../estado/app_estado.dart';
 import '../modelos/heroe.dart';
 import '../modelos/mundo.dart';
 import '../servicios/sonido.dart';
+import '../tema/movil.dart';
 import '../widgets/heroe_vestido.dart';
 import '../widgets/paisaje.dart';
 import '../widgets/pantalla_base.dart';
@@ -119,7 +120,9 @@ class _PantallaComicState extends State<PantallaComic> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, espacio) {
-              final columnas = espacio.maxWidth >= 700 ? 2 : 1;
+              final columnas = espacio.maxWidth >= 700 || esApaisado(context)
+                  ? 2
+                  : 1;
               final ancho = (espacio.maxWidth - 24) / columnas - 8;
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(12),

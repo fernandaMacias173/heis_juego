@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
 import '../modelos/heroe.dart';
 import '../modelos/tienda.dart';
+import '../tema/movil.dart';
 import '../servicios/sonido.dart';
 import 'articulo.dart';
 import 'heroe_vestido.dart';
@@ -23,7 +25,9 @@ class PersonajeInteractivo extends StatefulWidget {
 }
 
 class _PersonajeInteractivoState extends State<PersonajeInteractivo> {
-  static const _lado = 144.0;
+  /// En teléfonos con poco alto, más pequeño para dejar sitio a la lista.
+  double get _lado =>
+      esMovil(context) && MediaQuery.sizeOf(context).height < 700 ? 104 : 144;
 
   /// Cuánto hay que deslizar para girar un lado.
   static const _pasoDeslizar = 45.0;
@@ -191,11 +195,11 @@ class ConPersonaje extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, espacio) {
       final personaje = PersonajeInteractivo(prueba: prueba);
-      return espacio.maxWidth >= 600
+      return espacio.maxWidth >= 600 || esApaisado(context)
           ? Row(
               children: [
                 SizedBox(
-                  width: 310,
+                  width: min(310, espacio.maxWidth * .5),
                   child: SingleChildScrollView(child: personaje),
                 ),
                 Expanded(child: child),

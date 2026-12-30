@@ -5,6 +5,7 @@ import '../modelos/heroe.dart';
 import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sala_service.dart';
+import '../tema/movil.dart';
 import '../widgets/heroe_vestido.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
@@ -129,91 +130,114 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
     final estado = AppScope.of(context);
     final colores = Theme.of(context).colorScheme;
     final enLinea = estado.salasEnLinea != null;
+    final apaisado = esApaisado(context);
+    final modalidades = [
+      TarjetaOpcion(
+        titulo: 'Jugar solo',
+        detalle: 'Explora a tu ritmo',
+        elegida: !_conAmigos,
+        lateral: Icon(Icons.person, size: 44, color: colores.primary),
+        onTap: () => _elegirModalidad(false),
+      ),
+      TarjetaOpcion(
+        titulo: 'Sala con amigos',
+        detalle: 'Hasta 4 jugadores con un código',
+        elegida: _conAmigos,
+        lateral: Icon(Icons.groups, size: 44, color: colores.primary),
+        onTap: () => _elegirModalidad(true),
+      ),
+    ];
+    final heroes = [
+      for (final heroe in Heroe.values)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: TarjetaOpcion(
+            titulo: estado.progreso.nombreDe(heroe),
+            detalle: heroe.historia,
+            extra: '${heroe.habilidad}: ${heroe.efecto}',
+            elegida: estado.heroe == heroe,
+            lateral: HeroeVestido(heroe, lado: 72, fase: heroe.index * .25),
+            onTap: () => _elegirHeroe(heroe),
+          ),
+        ),
+    ];
+    final lista = ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (apaisado && MediaQuery.sizeOf(context).width >= 720)
+          EnColumnas(columnas: 2, children: modalidades)
+        else ...[
+          modalidades[0],
+          const SizedBox(height: 10),
+          modalidades[1],
+        ],
+        if (_conAmigos)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: estado.sala == null
+                ? _formularioSala()
+                : _DetalleSala(sala: estado.sala!),
+          ),
+        if (_conAmigos && !(estado.sala?.enLinea ?? enLinea))
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text(
+              'Esta sala es solo de este dispositivo: agrega a tus '
+              'amigos y jueguen por turnos pasándose el teléfono. Al '
+              'final de cada refugio hay podio.',
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 12),
+          child: Semantics(
+            header: true,
+            child: const Text(
+              'Elige tu personaje',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+        ...heroes,
+      ],
+    );
+    final boton = FilledButton(
+      onPressed: _jugar,
+      child: Text('Jugar con ${estado.progreso.nombreDe(estado.heroe)}'),
+    );
     return PantallaBase(
       titulo: 'Prepara tu aventura',
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
+      anchoMaximo: apaisado ? 960 : 720,
+      child: apaisado
+          // El botón va al lado para no quitarle alto a la lista.
+          ? Row(
               children: [
-                TarjetaOpcion(
-                  titulo: 'Jugar solo',
-                  detalle: 'Explora a tu ritmo',
-                  elegida: !_conAmigos,
-                  lateral: Icon(Icons.person, size: 44, color: colores.primary),
-                  onTap: () => _elegirModalidad(false),
-                ),
-                const SizedBox(height: 10),
-                TarjetaOpcion(
-                  titulo: 'Sala con amigos',
-                  detalle: 'Hasta 4 jugadores con un código',
-                  elegida: _conAmigos,
-                  lateral: Icon(Icons.groups, size: 44, color: colores.primary),
-                  onTap: () => _elegirModalidad(true),
-                ),
-                if (_conAmigos)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: estado.sala == null
-                        ? _formularioSala()
-                        : _DetalleSala(sala: estado.sala!),
-                  ),
-                if (_conAmigos && !(estado.sala?.enLinea ?? enLinea))
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Esta sala es solo de este dispositivo: agrega a tus '
-                      'amigos y jueguen por turnos pasándose el teléfono. Al '
-                      'final de cada refugio hay podio.',
+                Expanded(child: lista),
+                SizedBox(
+                  width: 168,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(4, 20, 12, 8),
+                      child: Column(
+                        children: [
+                          HeroeVestido(estado.heroe, lado: 72),
+                          const SizedBox(height: 10),
+                          SizedBox(width: double.infinity, child: boton),
+                        ],
+                      ),
                     ),
                   ),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                Expanded(child: lista),
                 Padding(
-                  padding: const EdgeInsets.only(top: 24, bottom: 12),
-                  child: Semantics(
-                    header: true,
-                    child: const Text(
-                      'Elige tu personaje',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: SizedBox(width: double.infinity, child: boton),
                 ),
-                for (final heroe in Heroe.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TarjetaOpcion(
-                      titulo: estado.progreso.nombreDe(heroe),
-                      detalle: heroe.historia,
-                      extra: '${heroe.habilidad}: ${heroe.efecto}',
-                      elegida: estado.heroe == heroe,
-                      lateral: HeroeVestido(
-                        heroe,
-                        lado: 72,
-                        fase: heroe.index * .25,
-                      ),
-                      onTap: () => _elegirHeroe(heroe),
-                    ),
-                  ),
               ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _jugar,
-                child: Text(
-                  'Jugar con ${estado.progreso.nombreDe(estado.heroe)}',
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -304,6 +328,27 @@ class _DetalleSala extends StatelessWidget {
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
     final estado = AppScope.of(context);
+    final puestos = [
+      for (var i = 0; i < Sala.maxJugadores; i++)
+        if (i < sala.jugadores.length)
+          ListTile(
+            leading: PixelSprite(sala.jugadores[i].heroe.sprite, lado: 40),
+            title: Text(sala.jugadores[i].nombre),
+            subtitle: Text(sala.jugadores[i].heroe.nombre),
+            trailing: estado.esAmigo(sala.jugadores[i].id)
+                ? IconButton(
+                    tooltip: 'Quitar a ${sala.jugadores[i].nombre}',
+                    onPressed: () => estado.quitarAmigo(sala.jugadores[i].id),
+                    icon: const Icon(Icons.close),
+                  )
+                : null,
+          )
+        else
+          const ListTile(
+            leading: Icon(Icons.person_add_alt, size: 40),
+            title: Text('Puesto libre'),
+          ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -319,25 +364,10 @@ class _DetalleSala extends StatelessWidget {
             color: colores.primary,
           ),
         ),
-        for (var i = 0; i < Sala.maxJugadores; i++)
-          if (i < sala.jugadores.length)
-            ListTile(
-              leading: PixelSprite(sala.jugadores[i].heroe.sprite, lado: 40),
-              title: Text(sala.jugadores[i].nombre),
-              subtitle: Text(sala.jugadores[i].heroe.nombre),
-              trailing: estado.esAmigo(sala.jugadores[i].id)
-                  ? IconButton(
-                      tooltip: 'Quitar a ${sala.jugadores[i].nombre}',
-                      onPressed: () => estado.quitarAmigo(sala.jugadores[i].id),
-                      icon: const Icon(Icons.close),
-                    )
-                  : null,
-            )
-          else
-            const ListTile(
-              leading: Icon(Icons.person_add_alt, size: 40),
-              title: Text('Puesto libre'),
-            ),
+        if (esApaisado(context))
+          EnColumnas(columnas: 2, children: puestos)
+        else
+          ...puestos,
         if (sala.enLinea)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),

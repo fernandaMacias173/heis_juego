@@ -43,6 +43,38 @@ abstract final class AppTema {
     outline: Color(0xFF9CC9FF),
   );
 
+  /// Íconos y botones más grandes para teléfonos. Acostados hay poco alto.
+  static ThemeData paraMovil(ThemeData tema, {required bool apaisado}) {
+    final colores = tema.colorScheme;
+    final boton = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(64, apaisado ? 52 : 60)),
+      iconSize: const WidgetStatePropertyAll(26),
+    );
+    final iconos = IconThemeData(size: 28, color: colores.onSurface);
+    return tema.copyWith(
+      iconTheme: tema.iconTheme.copyWith(size: 28),
+      appBarTheme: tema.appBarTheme.copyWith(
+        iconTheme: iconos,
+        actionsIconTheme: iconos,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: boton.merge(tema.filledButtonTheme.style),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: boton.merge(tema.outlinedButtonTheme.style),
+      ),
+      textButtonTheme: const TextButtonThemeData(
+        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(64, 48))),
+      ),
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size.square(48)),
+          iconSize: WidgetStatePropertyAll(28),
+        ),
+      ),
+    );
+  }
+
   static ThemeData para(ModoAcceso modo) {
     final colores = modo.altoContraste ? _contraste : _claro;
     final forma = RoundedRectangleBorder(

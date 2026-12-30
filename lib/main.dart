@@ -9,6 +9,7 @@ import 'servicios/guia_service.dart';
 import 'servicios/sala_firestore_service.dart';
 import 'servicios/sala_service.dart';
 import 'tema/app_tema.dart';
+import 'tema/movil.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,12 +50,22 @@ class HeisApp extends StatelessWidget {
             // En web esta bandera se activa siempre junto con la semántica, así
             // que solo es fiable en Android (TalkBack).
             estado.guia.lectorPantalla = !kIsWeb && media.accessibleNavigation;
+            final movil = esMovil(context);
             return MediaQuery(
               data: media.copyWith(
+                textScaler: movil ? letraMovil(media.textScaler) : null,
                 disableAnimations:
                     media.disableAnimations || estado.modo.sinAnimaciones,
               ),
-              child: child!,
+              child: movil
+                  ? Theme(
+                      data: AppTema.paraMovil(
+                        Theme.of(context),
+                        apaisado: esApaisado(context),
+                      ),
+                      child: child!,
+                    )
+                  : child!,
             );
           },
           home: const PantallaAccesibilidad(),

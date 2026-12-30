@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../estado/app_estado.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
+import '../tema/movil.dart';
 import '../widgets/articulo.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/personaje_interactivo.dart';
@@ -280,23 +281,26 @@ class _PantallaTiendaState extends State<PantallaTienda> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Probando: ${p.nombre}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+              // Acostado no cabe; la prenda ya se ve marcada y puesta.
+              if (!esApaisado(context)) ...[
+                Text(
+                  'Probando: ${p.nombre}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
+                const SizedBox(height: 6),
+              ],
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
                       style: _estiloBarra,
                       onPressed: _quitarPrueba,
-                      child: const Text(
-                        'Quitar vista previa',
+                      child: Text(
+                        esApaisado(context) ? 'Quitar' : 'Quitar vista previa',
                         textAlign: TextAlign.center,
                       ),
                     ),

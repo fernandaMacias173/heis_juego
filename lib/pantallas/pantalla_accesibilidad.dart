@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
 import '../modelos/modo_acceso.dart';
+import '../tema/movil.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/tarjeta_opcion.dart';
 import 'pantalla_ingreso.dart';
@@ -69,7 +70,9 @@ class _PantallaAccesibilidadState extends State<PantallaAccesibilidad> {
           // Los cuatro botones se reparten el alto disponible: en una columna
           // o, si la ventana es ancha y baja, en dos. Solo con letra muy
           // grande crecen más y la lista se desplaza.
-          final columnas = espacio.maxWidth >= 600 && espacio.maxHeight < 400
+          final columnas =
+              esApaisado(context) ||
+                  espacio.maxWidth >= 600 && espacio.maxHeight < 400
               ? 2
               : 1;
           final filas = ModoAcceso.values.length ~/ columnas;

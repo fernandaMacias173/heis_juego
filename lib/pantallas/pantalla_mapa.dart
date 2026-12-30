@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
@@ -7,6 +9,7 @@ import '../modelos/mundo.dart';
 import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
+import '../tema/movil.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/mapa_ecuador.dart';
 import '../widgets/pantalla_base.dart';
@@ -57,7 +60,8 @@ class _PantallaMapaState extends State<PantallaMapa> {
     });
   }
 
-  void _elegirZona(int zona) {
+  /// Tocar un número abre sus refugios; si está bloqueado, dice qué falta.
+  Future<void> _elegirZona(int zona) async {
     setState(() {
       _zona = zona;
       _frase = null;
@@ -68,6 +72,51 @@ class _PantallaMapaState extends State<PantallaMapa> {
       '${zonas[zona].animal.saludo} ${zonas[zona].nombre}, ${zonas[zona].provincia}. '
       '${zonas[zona].historia}',
     );
+    final primero = zona * refugiosPorZona;
+    if (!_estado.progreso.abierto(primero)) {
+      avisar(
+        context,
+        '${zonas[zona].nombre} está bloqueada. Primero completa '
+        '${refugioDe(primero - 1).nombre} con al menos una estrella.',
+      );
+      return;
+    }
+    final nivel = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        title: Text(
+          'Zona ${zona + 1}: ${zonas[zona].nombre}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+        ),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Elige qué refugio jugar'),
+              const SizedBox(height: 10),
+              for (var i = 0; i < refugiosPorZona; i++)
+                _filaRefugio(
+                  primero + i,
+                  _estado.progreso.abierto,
+                  (n) => Navigator.pop(context, n),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+    if (nivel != null && mounted) await _jugar(nivel);
   }
 
   void _saludarGavilan() {
@@ -114,17 +163,23 @@ class _PantallaMapaState extends State<PantallaMapa> {
             zonaElegida: _zona,
             onZona: _elegirZona,
           );
-          if (espacio.maxWidth >= 760) {
+          final apaisado = esApaisado(context);
+          if (espacio.maxWidth >= 760 || apaisado) {
             return Row(
               children: [
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Center(child: mapa),
+                    padding: EdgeInsets.all(apaisado ? 6 : 12),
+                    // Acostado, el mapa usa todo el ancho y se desliza.
+                    child: Center(
+                      child: apaisado
+                          ? SingleChildScrollView(child: mapa)
+                          : mapa,
+                    ),
                   ),
                 ),
                 SizedBox(
-                  width: 420,
+                  width: apaisado ? min(420, espacio.maxWidth * .45) : 420,
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(16),
                     child: _panel(),
@@ -134,11 +189,15 @@ class _PantallaMapaState extends State<PantallaMapa> {
             );
           }
           return ListView(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            padding: esMovil(context)
+                ? const EdgeInsets.fromLTRB(8, 4, 8, 16)
+                : const EdgeInsets.fromLTRB(12, 4, 12, 16),
             children: [
               Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
+                  constraints: BoxConstraints(
+                    maxWidth: esMovil(context) ? 480 : 420,
+                  ),
                   child: mapa,
                 ),
               ),
@@ -359,7 +418,7 @@ class _PantallaMapaState extends State<PantallaMapa> {
         ),
         const SizedBox(height: 10),
         for (var i = 0; i < refugiosPorZona; i++)
-          _filaRefugio(_zona * refugiosPorZona + i, progreso.abierto),
+          _filaRefugio(_zona * refugiosPorZona + i, progreso.abierto, _jugar),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -408,7 +467,11 @@ class _PantallaMapaState extends State<PantallaMapa> {
         label: Text(texto),
       );
 
-  Widget _filaRefugio(int nivel, bool Function(int) abierto) {
+  Widget _filaRefugio(
+    int nivel,
+    bool Function(int) abierto,
+    ValueChanged<int> alTocar,
+  ) {
     final colores = Theme.of(context).colorScheme;
     final libre = abierto(nivel);
     final refugio = refugioDe(nivel);
@@ -429,7 +492,7 @@ class _PantallaMapaState extends State<PantallaMapa> {
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => _jugar(nivel),
+              onTap: () => alTocar(nivel),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(

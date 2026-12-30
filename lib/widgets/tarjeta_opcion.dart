@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../tema/movil.dart';
+
 /// Tarjeta grande seleccionable. La selección se marca con borde grueso e
 /// ícono, no solo con color.
 class TarjetaOpcion extends StatelessWidget {
@@ -83,8 +85,10 @@ class TarjetaOpcion extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (elegida)
+                  if (elegida) ...[
+                    if (esMovil(context)) const SizedBox(width: 6),
                     Icon(Icons.check_circle, size: 30, color: colores.primary),
+                  ],
                 ],
               ),
             ),

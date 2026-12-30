@@ -6,6 +6,7 @@ import '../modelos/podio.dart';
 import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
+import '../tema/movil.dart';
 import '../widgets/heroe_vestido.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
@@ -131,6 +132,125 @@ class _PantallaPodioState extends State<PantallaPodio> {
       for (final p in puestos)
         if (p.termino) p,
     ];
+    final apaisado = esApaisado(context);
+    final arriba = <Widget>[
+      Text(
+        widget.refugio,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+      if (!_completo)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.hourglass_top),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(_espera, style: const TextStyle(fontSize: 16)),
+              ),
+            ],
+          ),
+        ),
+      if (enPodio.isEmpty && _completo)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Text(
+            'Esta vez nadie llegó a la puerta. ¡A intentarlo otra '
+            'vez!',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 18),
+          ),
+        )
+      else if (enPodio.isNotEmpty)
+        // La lista de abajo dice lo mismo a los lectores de pantalla.
+        ExcludeSemantics(child: _podio(enPodio)),
+    ];
+    final abajo = <Widget>[
+      for (final p in puestos) _fila(p),
+      const SizedBox(height: 4),
+      Text(
+        'Monedas en este dispositivo: $monedas',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      for (final l in widget.logros)
+        Text(
+          'Logro: ${l.nombre} (+${l.premio} monedas)',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16),
+        ),
+      const SizedBox(height: 12),
+      if (!widget.soloVer) ...[
+        if (widget.haySiguiente) ...[
+          OutlinedButton(
+            onPressed: () => salir('otra'),
+            child: const Text('Revancha en este refugio'),
+          ),
+          const SizedBox(height: 10),
+        ],
+        OutlinedButton(
+          onPressed: () => salir('mapa'),
+          child: const Text('Ir al mapa'),
+        ),
+      ],
+    ];
+    final boton = Padding(
+      padding: apaisado
+          ? const EdgeInsets.fromLTRB(8, 4, 14, 6)
+          : const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          autofocus: true,
+          onPressed: () => salir(
+            widget.soloVer
+                ? 'mapa'
+                : widget.haySiguiente
+                ? 'siguiente'
+                : 'otra',
+          ),
+          child: Text(
+            widget.soloVer
+                ? 'Volver al mapa'
+                : widget.haySiguiente
+                ? 'Siguiente refugio'
+                : 'Revancha en este refugio',
+          ),
+        ),
+      ),
+    );
+    // Con el teléfono acostado, el podio va al lado de los resultados.
+    if (apaisado) {
+      return PantallaBase(
+        titulo: 'Podio de la sala',
+        anchoMaximo: 960,
+        child: Row(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 0, 8, 8),
+                children: arriba,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 14, 8),
+                      children: abajo,
+                    ),
+                  ),
+                  boton,
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return PantallaBase(
       titulo: 'Podio de la sala',
       child: Column(
@@ -138,102 +258,10 @@ class _PantallaPodioState extends State<PantallaPodio> {
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-              children: [
-                Text(
-                  widget.refugio,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (!_completo)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.hourglass_top),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            _espera,
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (enPodio.isEmpty && _completo)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Text(
-                      'Esta vez nadie llegó a la puerta. ¡A intentarlo otra '
-                      'vez!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 18),
-                    ),
-                  )
-                else if (enPodio.isNotEmpty)
-                  // La lista de abajo dice lo mismo a los lectores de pantalla.
-                  ExcludeSemantics(child: _podio(enPodio)),
-                const SizedBox(height: 12),
-                for (final p in puestos) _fila(p),
-                const SizedBox(height: 4),
-                Text(
-                  'Monedas en este dispositivo: $monedas',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                for (final l in widget.logros)
-                  Text(
-                    'Logro: ${l.nombre} (+${l.premio} monedas)',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                const SizedBox(height: 12),
-                if (!widget.soloVer) ...[
-                  if (widget.haySiguiente) ...[
-                    OutlinedButton(
-                      onPressed: () => salir('otra'),
-                      child: const Text('Revancha en este refugio'),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  OutlinedButton(
-                    onPressed: () => salir('mapa'),
-                    child: const Text('Ir al mapa'),
-                  ),
-                ],
-              ],
+              children: [...arriba, const SizedBox(height: 12), ...abajo],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                autofocus: true,
-                onPressed: () => salir(
-                  widget.soloVer
-                      ? 'mapa'
-                      : widget.haySiguiente
-                      ? 'siguiente'
-                      : 'otra',
-                ),
-                child: Text(
-                  widget.soloVer
-                      ? 'Volver al mapa'
-                      : widget.haySiguiente
-                      ? 'Siguiente refugio'
-                      : 'Revancha en este refugio',
-                ),
-              ),
-            ),
-          ),
+          boton,
         ],
       ),
     );

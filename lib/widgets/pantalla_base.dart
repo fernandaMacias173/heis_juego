@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../estado/app_estado.dart';
+import '../servicios/guia_service.dart';
+import '../tema/movil.dart';
 
 /// Comunica un aviso que no puede perderse: por la guía y, si el modo no
 /// muestra subtítulos, también en un mensaje breve en pantalla.
@@ -34,6 +36,7 @@ class PantallaBase extends StatelessWidget {
     this.siempreSubtitulos = false,
     this.subtitulosFijos = false,
     this.acciones = const [],
+    this.sinBarra = false,
   });
 
   final String titulo;
@@ -45,41 +48,59 @@ class PantallaBase extends StatelessWidget {
   final bool subtitulosFijos;
   final List<Widget> acciones;
 
+  /// Quita la barra de título; la pantalla debe mostrar [botonesGuia].
+  final bool sinBarra;
+
+  /// Botones de efectos y voz.
+  static List<Widget> botonesGuia(GuiaService guia) => [
+    ValueListenableBuilder(
+      valueListenable: guia.efectosActivos,
+      builder: (context, activos, _) => IconButton(
+        tooltip: activos ? 'Desactivar efectos' : 'Activar efectos',
+        onPressed: guia.alternarEfectos,
+        icon: Icon(activos ? Icons.music_note : Icons.music_off),
+      ),
+    ),
+    ValueListenableBuilder(
+      valueListenable: guia.vozActiva,
+      builder: (context, activa, _) => IconButton(
+        tooltip: activa ? 'Desactivar voz' : 'Activar voz',
+        onPressed: guia.alternarVoz,
+        icon: Icon(activa ? Icons.volume_up : Icons.volume_off),
+      ),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final estado = AppScope.of(context);
     final guia = estado.guia;
+    final movil = esMovil(context);
     final visibles =
         siempreSubtitulos || estado.modo.subtitulos || guia.lectorPantalla;
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 52,
-        titleSpacing: 12,
-        title: Text(
-          titulo,
-          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          ...acciones,
-          ValueListenableBuilder(
-            valueListenable: guia.efectosActivos,
-            builder: (context, activos, _) => IconButton(
-              tooltip: activos ? 'Desactivar efectos' : 'Activar efectos',
-              onPressed: guia.alternarEfectos,
-              icon: Icon(activos ? Icons.music_note : Icons.music_off),
+      appBar: sinBarra
+          ? null
+          : AppBar(
+              toolbarHeight: movil && MediaQuery.sizeOf(context).height >= 600
+                  ? 60
+                  : 52,
+              titleSpacing: movil && Navigator.canPop(context) ? 4 : 12,
+              title: Text(
+                titulo,
+                maxLines: movil ? 2 : null,
+                style: TextStyle(
+                  fontSize: movil ? 19 : 21,
+                  height: movil ? 1.15 : null,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              actions: [
+                ...acciones,
+                ...botonesGuia(guia),
+                const SizedBox(width: 4),
+              ],
             ),
-          ),
-          ValueListenableBuilder(
-            valueListenable: guia.vozActiva,
-            builder: (context, activa, _) => IconButton(
-              tooltip: activa ? 'Desactivar voz' : 'Activar voz',
-              onPressed: guia.alternarVoz,
-              icon: Icon(activa ? Icons.volume_up : Icons.volume_off),
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
       body: SafeArea(
         bottom: !visibles,
         child: Center(
@@ -116,7 +137,9 @@ class _Subtitulos extends StatelessWidget {
     final estado = AppScope.of(context);
     final colores = Theme.of(context).colorScheme;
     final grande = estado.modo.ondas;
-    final letra = grande ? 20.0 : 16.0;
+    // En un teléfono acostado o muy pequeño el alto vale mucho.
+    final bajo = esMovil(context) && MediaQuery.sizeOf(context).height < 600;
+    final letra = grande ? (bajo ? 17.0 : 20.0) : 16.0;
     final dosLineas = MediaQuery.textScalerOf(context).scale(letra) * 1.45 * 2;
     return ValueListenableBuilder(
       valueListenable: estado.guia.subtitulo,
@@ -125,7 +148,10 @@ class _Subtitulos extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: bajo ? 4 : 10,
+            ),
             child: Row(
               children: [
                 Icon(

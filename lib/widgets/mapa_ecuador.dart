@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../estado/progreso.dart';
 import '../juego/catalogo.dart';
 import '../modelos/heroe.dart';
+import '../tema/movil.dart';
 import 'heroe_vestido.dart';
 import 'tocable.dart';
 
@@ -44,6 +45,19 @@ class _MapaEcuadorState extends State<MapaEcuador>
   /// Zona cuyo animal está saludando.
   int? _saludo;
   Timer? _callar;
+
+  final _nodos = [for (final _ in zonas) GlobalKey<TocableState>()];
+
+  /// Los números están muy juntos y sus áreas se pisan: cada toque es para el
+  /// número más cercano.
+  void _tocarCerca(Offset toque, Size s) {
+    double lejos(int z) => (_centro(z, s) - toque).distance;
+    var cerca = 0;
+    for (var z = 1; z < zonas.length; z++) {
+      if (lejos(z) < lejos(cerca)) cerca = z;
+    }
+    if (lejos(cerca) <= 44) _nodos[cerca].currentState?.tocar();
+  }
 
   void _tocarZona(int z) {
     setState(() => _saludo = z);
@@ -104,6 +118,14 @@ class _MapaEcuadorState extends State<MapaEcuador>
                 ),
               ),
               if (_saludo case final z?) _globo(z, s),
+              // Única capa que recibe toques: nada puede tapar un número.
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTapUp: (d) => _tocarCerca(d.localPosition, s),
+                ),
+              ),
             ],
           );
         },
@@ -138,13 +160,15 @@ class _MapaEcuadorState extends State<MapaEcuador>
     final c = _centro(z, s);
     final abierta = widget.progreso.abierto(z * refugiosPorZona);
     final elegida = z == widget.zonaElegida;
+    final movil = esMovil(context);
+    final lado = movil ? (s.width * .13).clamp(38.0, 46.0) : 40.0;
     var estrellas = 0;
     for (var i = 0; i < refugiosPorZona; i++) {
       estrellas += widget.progreso.estrellasDe(z * refugiosPorZona + i);
     }
     return Positioned(
       left: c.dx - 26,
-      top: c.dy - 20,
+      top: c.dy - lado / 2,
       width: 52,
       child: Semantics(
         button: true,
@@ -155,12 +179,16 @@ class _MapaEcuadorState extends State<MapaEcuador>
         onTap: () => _tocarZona(z),
         excludeSemantics: true,
         child: Tocable(
+          key: _nodos[z],
           onTap: () => _tocarZona(z),
           child: Column(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: lado,
+                height: lado,
+                margin: EdgeInsets.only(
+                  bottom: movil && !abierta ? 50 - lado : 0,
+                ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -175,12 +203,16 @@ class _MapaEcuadorState extends State<MapaEcuador>
                         '${z + 1}',
                         textScaler: TextScaler.noScaling,
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: movil ? 21 : 18,
                           fontWeight: FontWeight.w900,
                           color: colores.onPrimary,
                         ),
                       )
-                    : Icon(Icons.lock, size: 18, color: colores.onSurface),
+                    : Icon(
+                        Icons.lock,
+                        size: movil ? 22 : 18,
+                        color: colores.onSurface,
+                      ),
               ),
               if (abierta)
                 Container(
@@ -193,7 +225,7 @@ class _MapaEcuadorState extends State<MapaEcuador>
                     '★ $estrellas/9',
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: movil ? 13 : 11,
                       fontWeight: FontWeight.w800,
                       color: colores.onSurface,
                     ),
