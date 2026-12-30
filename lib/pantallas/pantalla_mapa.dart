@@ -11,6 +11,7 @@ import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
 import '../tema/movil.dart';
 import '../widgets/estrellas.dart';
+import '../widgets/jugar_juntos.dart';
 import '../widgets/mapa_ecuador.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
@@ -52,6 +53,8 @@ class _PantallaMapaState extends State<PantallaMapa> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Puede quedar debajo de una partida de la sala que ya empieza.
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       _estado.guia.decir(
         'Mapa de Ecuador. Llevas ${_estado.progreso.total} de '
         '${totalNiveles * 3} estrellas. Sigue '
@@ -134,7 +137,9 @@ class _PantallaMapaState extends State<PantallaMapa> {
   }
 
   Future<void> _jugar(int nivel) async {
-    if (!_estado.progreso.abierto(nivel)) {
+    // Quien no creó la sala no elige: jugarJuntos se lo explica.
+    final invitado = _estado.juntos && !_estado.soyAnfitrion;
+    if (!invitado && !_estado.progreso.abierto(nivel)) {
       _estado.guia.vibrar(1);
       avisar(
         context,
@@ -143,6 +148,7 @@ class _PantallaMapaState extends State<PantallaMapa> {
       );
       return;
     }
+    if (_estado.juntos) return jugarJuntos(context, nivel);
     _estado.guia.vibrar(2);
     await _abrir((_) => PantallaJuego(nivel: nivel));
     if (mounted) setState(() => _zona = _siguiente ~/ refugiosPorZona);
@@ -214,17 +220,24 @@ class _PantallaMapaState extends State<PantallaMapa> {
   Widget _panelSala(Sala sala) {
     final colores = Theme.of(context).colorScheme;
     final yo = _estado.yo.id;
+    final inicio = sala.inicio;
+    final claves = {...sala.resultados.keys, ?inicio?.clave};
+    bool jugada(String c) => sala.resultados[c]?.containsKey(yo) ?? false;
+    // De cada refugio, solo la primera vuelta pendiente.
+    bool espera(int nivel, int vuelta) => claves.any((c) {
+      final otra = Sala.leerClave(c);
+      return otra != null && otra.$1 == nivel && otra.$2 < vuelta && !jugada(c);
+    });
     final carreras =
         [
-          for (final clave in sala.resultados.keys)
+          for (final clave in claves)
             if (Sala.leerClave(clave) case (final nivel, final vuelta))
               (
                 clave: clave,
                 nivel: nivel,
                 vuelta: vuelta,
-                // Solo la próxima vuelta: las siguientes esperan su turno.
-                meToca: sala.siguienteClave(nivel, yo) == clave,
-                jugada: sala.resultados[clave]!.containsKey(yo),
+                meToca: !jugada(clave) && !espera(nivel, vuelta),
+                jugada: jugada(clave),
               ),
         ].where((c) => c.meToca || c.jugada).toList()..sort((a, b) {
           if (a.meToca != b.meToca) return a.meToca ? -1 : 1;
@@ -251,15 +264,23 @@ class _PantallaMapaState extends State<PantallaMapa> {
             style: const TextStyle(fontSize: 16),
           ),
           if (carreras.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text('Jueguen el mismo refugio para armar el podio.'),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                !_estado.juntos
+                    ? 'Jueguen el mismo refugio para armar el podio.'
+                    : _estado.soyAnfitrion
+                    ? 'Elige un refugio y empezarán a la vez.'
+                    : 'La partida empezará sola.',
+              ),
             ),
           for (final c in carreras.take(4)) ...[
             const SizedBox(height: 8),
             if (c.meToca)
               FilledButton.tonalIcon(
-                onPressed: () => _abrir((_) => PantallaJuego(nivel: c.nivel)),
+                onPressed: () => _abrir(
+                  (_) => PantallaJuego(nivel: c.nivel, clave: c.clave),
+                ),
                 icon: const Icon(Icons.flag),
                 label: Text('Te toca: ${_carrera(c.nivel, c.vuelta)}'),
               )
@@ -293,6 +314,7 @@ class _PantallaMapaState extends State<PantallaMapa> {
     final colores = Theme.of(context).colorScheme;
     final progreso = AppScope.of(context).progreso;
     final zona = zonas[_zona];
+    final espero = _estado.juntos && !_estado.soyAnfitrion;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -305,9 +327,19 @@ class _PantallaMapaState extends State<PantallaMapa> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.play_arrow_rounded, size: 40),
+                Icon(
+                  espero ? Icons.hourglass_top : Icons.play_arrow_rounded,
+                  size: 40,
+                ),
                 const SizedBox(width: 8),
-                Flexible(child: Text('Jugar: ${refugioDe(_siguiente).nombre}')),
+                Flexible(
+                  child: Text(
+                    espero
+                        ? 'Espera a ${_estado.sala!.anfitrion.nombre}'
+                        : '${_estado.juntos ? 'Jugar partida' : 'Jugar'}: '
+                              '${refugioDe(_siguiente).nombre}',
+                  ),
+                ),
               ],
             ),
           ),

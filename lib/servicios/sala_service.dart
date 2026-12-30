@@ -43,7 +43,10 @@ abstract interface class SalaService {
     Resultado resultado,
   );
 
-  /// Avisa cada vez que cambian los jugadores o los resultados.
+  /// Da la salida de una partida a toda la sala.
+  Future<void> iniciar(String codigo, int nivel);
+
+  /// Avisa cada vez que cambian los jugadores, los resultados o la salida.
   Stream<Sala> observar(String codigo);
 }
 
@@ -121,15 +124,34 @@ class SalaLocalService implements SalaService {
   }
 
   @override
+  Future<void> iniciar(String codigo, int nivel) async {
+    final sala = _salas[codigo];
+    if (sala == null) return;
+    _guardar(
+      codigo,
+      sala.jugadores,
+      inicio: Inicio(
+        nivel: nivel,
+        vuelta: sala.vueltaNueva(nivel),
+        en: max(
+          (sala.inicio?.en ?? 0) + 1,
+          DateTime.now().millisecondsSinceEpoch,
+        ),
+      ),
+    );
+  }
+
+  @override
   Stream<Sala> observar(String codigo) =>
       _cambios.stream.where((s) => s.codigo == codigo);
 
-  Sala _guardar(String codigo, List<Jugador> jugadores) {
+  Sala _guardar(String codigo, List<Jugador> jugadores, {Inicio? inicio}) {
     final sala = Sala(
       codigo: codigo,
       jugadores: List.unmodifiable(jugadores),
       enLinea: enLinea,
       resultados: _salas[codigo]?.resultados ?? const {},
+      inicio: inicio ?? _salas[codigo]?.inicio,
     );
     _salas[codigo] = sala;
     _cambios.add(sala);

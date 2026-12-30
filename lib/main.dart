@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'estado/app_estado.dart';
+import 'pantallas/escucha_sala.dart';
 import 'pantallas/pantalla_accesibilidad.dart';
 import 'servicios/firebase_opciones.dart';
 import 'servicios/guia_service.dart';
@@ -68,7 +69,7 @@ class HeisApp extends StatelessWidget {
                   : child!,
             );
           },
-          home: const PantallaAccesibilidad(),
+          home: const EscuchaSala(child: PantallaAccesibilidad()),
         ),
       ),
     );

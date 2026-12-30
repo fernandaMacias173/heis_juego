@@ -298,10 +298,36 @@ class AppEstado extends ChangeNotifier {
   void _enSegundoPlano(Future<void> tarea) =>
       unawaited(tarea.catchError((Object e) => debugPrint('Sala: $e')));
 
+  /// Hay alguien más en la sala en línea: las partidas empiezan a la vez.
+  bool get juntos =>
+      sala != null && sala!.enLinea && sala!.jugadores.length > 1;
+
+  bool get soyAnfitrion => sala?.jugadores.firstOrNull?.id == _idJugador;
+
+  /// Salida que acaba de llegar; la atiende EscuchaSala.
+  final salida = ValueNotifier<Inicio?>(null);
+  int? _salidaVista;
+
+  /// Mientras se juega, muestra un aviso breve sobre la partida.
+  ValueChanged<String>? avisoEnPartida;
+
+  bool _dandoSalida = false;
+
+  /// Da la salida a toda la sala. Lanza [SalaException] si no hay conexión.
+  Future<void> iniciarCarrera(int nivel) async {
+    if (_dandoSalida) return;
+    _dandoSalida = true;
+    try {
+      await _servicio.iniciar(sala!.codigo, nivel);
+    } finally {
+      _dandoSalida = false;
+    }
+  }
+
   /// Sube mi resultado y devuelve la clave de la carrera para ver su podio.
-  String publicarResultado(int nivel, Resultado resultado) {
+  String publicarResultado(int nivel, Resultado resultado, {String? carrera}) {
     final actual = sala!;
-    final clave = actual.siguienteClave(nivel, _idJugador);
+    final clave = carrera ?? actual.siguienteClave(nivel, _idJugador);
     _recibir(actual.conResultado(clave, _idJugador, resultado));
     _enSegundoPlano(
       _servicio.publicar(actual.codigo, _idJugador, clave, resultado),
@@ -313,6 +339,17 @@ class AppEstado extends ChangeNotifier {
     sala = nueva;
     if (nueva.enLinea) _cobrarPremios(nueva);
     notifyListeners();
+    final inicio = nueva.inicio;
+    if (inicio == null || inicio.en == _salidaVista) return;
+    _salidaVista = inicio.en;
+    // Una salida de hace rato (la app estaba cerrada o sin red) queda en el
+    // mapa como «Te toca». El margen perdona relojes mal puestos.
+    final hace = ahora().millisecondsSinceEpoch - inicio.en;
+    if (hace > const Duration(minutes: 10).inMilliseconds) return;
+    if (nueva.resultados[inicio.clave]?.containsKey(_idJugador) ?? false) {
+      return;
+    }
+    salida.value = inicio;
   }
 
   /// Suma mi premio de cada carrera en cuanto terminan todos, una sola vez y
@@ -388,6 +425,8 @@ class AppEstado extends ChangeNotifier {
 
   Future<void> _entrarASala(Sala nueva) async {
     unawaited(_escucha?.cancel());
+    // Lo que empezó antes de entrar no arranca solo.
+    _salidaVista = nueva.inicio?.en;
     _recibir(nueva);
     _escucha = _servicio
         .observar(nueva.codigo)
@@ -401,6 +440,7 @@ class AppEstado extends ChangeNotifier {
   @override
   void dispose() {
     _escucha?.cancel();
+    salida.dispose();
     super.dispose();
   }
 }

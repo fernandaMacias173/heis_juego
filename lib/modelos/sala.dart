@@ -21,12 +21,26 @@ class Jugador {
   final Set<Prenda>? ropa;
 }
 
+/// Salida que dio el creador de la sala para que todos empiecen a la vez.
+class Inicio {
+  const Inicio({required this.nivel, required this.vuelta, required this.en});
+
+  final int nivel;
+  final int vuelta;
+
+  /// Milisegundos según el servidor. Distingue una salida de otra.
+  final int en;
+
+  String get clave => Sala.claveDe(nivel, vuelta);
+}
+
 class Sala {
   const Sala({
     required this.codigo,
     required this.jugadores,
     this.enLinea = false,
     this.resultados = const {},
+    this.inicio,
   });
 
   static const maxJugadores = 4;
@@ -43,6 +57,22 @@ class Sala {
   /// uno se compara con la primera de los demás, la segunda con la segunda...
   /// Así hay revancha sin que nadie tenga que esperar para empezar.
   final Map<String, Map<String, Resultado>> resultados;
+
+  /// Última salida en grupo.
+  final Inicio? inicio;
+
+  /// Quien creó la sala; si se va, el siguiente que entró.
+  Jugador get anfitrion => jugadores.first;
+
+  /// Vuelta para una salida en grupo: una que nadie haya usado.
+  int vueltaNueva(int nivel) {
+    final usadas = [
+      if (inicio case final i? when i.nivel == nivel) i.vuelta,
+      for (final clave in resultados.keys)
+        if (leerClave(clave) case (final n, final v) when n == nivel) v,
+    ];
+    return usadas.fold(0, (a, v) => v >= a ? v + 1 : a);
+  }
 
   bool get llena => jugadores.length >= maxJugadores;
 
@@ -83,6 +113,7 @@ class Sala {
     codigo: codigo,
     jugadores: jugadores,
     enLinea: enLinea,
+    inicio: inicio,
     resultados: {
       ...resultados,
       clave: {...?resultados[clave], id: r},

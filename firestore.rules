@@ -20,6 +20,14 @@ service cloud.firestore {
         return despues.diff(antes).affectedKeys().hasOnly([yo()]);
       }
 
+      // La salida de una partida. La hora la pone el servidor.
+      function inicioValido(i) {
+        return i.keys().hasOnly(['nivel', 'vuelta', 'en'])
+          && i.nivel is int && i.nivel >= 0 && i.nivel < 27
+          && i.vuelta is int && i.vuelta >= 0 && i.vuelta < 100
+          && i.en == request.time;
+      }
+
       allow get: if request.auth != null;
 
       allow create: if request.auth != null
@@ -35,7 +43,10 @@ service cloud.firestore {
       allow update: if request.auth != null
         && resource.data.vence > request.time
         && nueva().diff(resource.data).affectedKeys()
-             .hasOnly(['jugadores', 'resultados'])
+             .hasOnly(['jugadores', 'resultados', 'inicio'])
+        && (nueva().get('inicio', null) == resource.data.get('inicio', null)
+            || (yo() in resource.data.jugadores
+                && inicioValido(nueva().inicio)))
         && soloLoMio(resource.data.jugadores, nueva().jugadores)
         && soloLoMio(resource.data.resultados, nueva().resultados)
         && nueva().jugadores.size() >= 1

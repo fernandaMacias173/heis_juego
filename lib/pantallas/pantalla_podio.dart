@@ -8,6 +8,7 @@ import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
 import '../tema/movil.dart';
 import '../widgets/heroe_vestido.dart';
+import '../widgets/jugar_juntos.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
 
@@ -125,7 +126,19 @@ class _PantallaPodioState extends State<PantallaPodio> {
 
   @override
   Widget build(BuildContext context) {
-    void salir(String opcion) => Navigator.pop(context, opcion);
+    final estado = AppScope.of(context);
+    final nivel = Sala.leerClave(widget.clave ?? '')?.$1;
+    final juntos = estado.juntos && nivel != null && !widget.soloVer;
+    // En grupo, el creador elige la próxima y los demás la esperan aquí.
+    final invitado = juntos && !estado.soyAnfitrion;
+    void salir(String opcion) {
+      if (juntos && opcion != 'mapa') {
+        jugarJuntos(context, opcion == 'siguiente' ? nivel + 1 : nivel);
+      } else {
+        Navigator.pop(context, opcion);
+      }
+    }
+
     final monedas = AppScope.of(context).progreso.monedas;
     final puestos = _puestos;
     final enPodio = [
@@ -182,7 +195,17 @@ class _PantallaPodioState extends State<PantallaPodio> {
           style: const TextStyle(fontSize: 16),
         ),
       const SizedBox(height: 12),
-      if (!widget.soloVer) ...[
+      if (invitado)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            '${estado.sala!.anfitrion.nombre} elige la próxima partida. '
+            'Empezará sola.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16),
+          ),
+        ),
+      if (!widget.soloVer && !invitado) ...[
         if (widget.haySiguiente) ...[
           OutlinedButton(
             onPressed: () => salir('otra'),
@@ -205,14 +228,14 @@ class _PantallaPodioState extends State<PantallaPodio> {
         child: FilledButton(
           autofocus: true,
           onPressed: () => salir(
-            widget.soloVer
+            widget.soloVer || invitado
                 ? 'mapa'
                 : widget.haySiguiente
                 ? 'siguiente'
                 : 'otra',
           ),
           child: Text(
-            widget.soloVer
+            widget.soloVer || invitado
                 ? 'Volver al mapa'
                 : widget.haySiguiente
                 ? 'Siguiente refugio'

@@ -10,6 +10,7 @@ import '../widgets/heroe_vestido.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/pixel_sprite.dart';
 import '../widgets/tarjeta_opcion.dart';
+import 'escucha_sala.dart';
 import 'pantalla_mapa.dart';
 
 /// Pantalla 3. Modo de juego (solo o en sala) y héroe.
@@ -121,8 +122,12 @@ class _PantallaSeleccionState extends State<PantallaSeleccion> {
       avisar(context, 'Primero crea una sala o únete con un código.');
       return;
     }
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const PantallaMapa()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: rutaMapa,
+        builder: (_) => const PantallaMapa(),
+      ),
+    );
   }
 
   @override
@@ -369,11 +374,14 @@ class _DetalleSala extends StatelessWidget {
         else
           ...puestos,
         if (sala.enLinea)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'Díctales el código: cada quien juega en su teléfono. Elijan el '
-              'mismo refugio y el podio se arma solo.',
+              estado.soyAnfitrion
+                  ? 'Díctales el código. Elige el refugio en el mapa y empezarán '
+                        'a la vez, cada quien en su teléfono.'
+                  : '${sala.anfitrion.nombre} elige el refugio. La partida '
+                        'empezará sola en tu teléfono.',
               textAlign: TextAlign.center,
             ),
           )

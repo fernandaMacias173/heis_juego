@@ -95,10 +95,26 @@ class SalaFirestoreService implements SalaService {
     'ropa': [for (final p in j.ropa ?? const <Prenda>{}) p.name],
   };
 
-  static Map<String, Object?> _datosEntrada(Jugador j) => {
+  static Map<String, Object?> _datosEntrada(Jugador j, [int? entro]) => {
     ..._datosJugador(j),
-    'entro': DateTime.now().millisecondsSinceEpoch,
+    'entro': entro ?? DateTime.now().millisecondsSinceEpoch,
   };
+
+  static int _entro(Object? jugador) => switch (jugador) {
+    {'entro': final int n} => n,
+    _ => 0,
+  };
+
+  /// El orden de llegada decide quién manda en la sala: quien vuelve conserva
+  /// su lugar, y nadie se cuela por tener el reloj atrasado.
+  static int _llegada(Object? jugadores, String id) {
+    final todos = jugadores is Map ? jugadores : const <String, Object?>{};
+    if (todos.containsKey(id)) return _entro(todos[id]);
+    return todos.values.fold(
+      DateTime.now().millisecondsSinceEpoch,
+      (a, j) => max(a, _entro(j) + 1),
+    );
+  }
 
   @override
   Future<Sala> crear(Jugador anfitrion) => _conRed(() async {
@@ -148,13 +164,21 @@ class SalaFirestoreService implements SalaService {
         throw const SalaException('Ese apodo ya está en la sala. Prueba otro.');
       }
       t.update(_doc(clave), {
-        FieldPath(['jugadores', jugador.id]): _datosEntrada(jugador),
+        FieldPath(['jugadores', jugador.id]): _datosEntrada(
+          jugador,
+          _llegada(datos['jugadores'], jugador.id),
+        ),
       });
+      final estaba = sala.jugadores.any((j) => j.id == jugador.id);
       return Sala(
         codigo: clave,
-        jugadores: [...otros, jugador],
+        jugadores: [
+          for (final j in sala.jugadores) j.id == jugador.id ? jugador : j,
+          if (!estaba) jugador,
+        ],
         enLinea: true,
         resultados: sala.resultados,
+        inicio: sala.inicio,
       );
     });
   });
@@ -183,6 +207,25 @@ class SalaFirestoreService implements SalaService {
       'monedas': r.monedas,
     },
   });
+
+  /// Una sola escritura. Es transacción porque falla si no hay internet, en vez
+  /// de dar la salida mucho después.
+  @override
+  Future<void> iniciar(String codigo, int nivel) => _conRed(
+    () => FirebaseFirestore.instance.runTransaction((t) async {
+      final datos = (await t.get(_doc(codigo))).data();
+      if (datos == null) {
+        throw const SalaException('Esa sala ya terminó. Creen una nueva.');
+      }
+      t.update(_doc(codigo), {
+        'inicio': {
+          'nivel': nivel,
+          'vuelta': leerSala(codigo, datos).vueltaNueva(nivel),
+          'en': FieldValue.serverTimestamp(),
+        },
+      });
+    }),
+  );
 
   /// El último en salir borra la sala.
   @override
@@ -248,9 +291,20 @@ Sala leerSala(String codigo, Map<String, dynamic> datos) {
       );
     }
   }
+  final inicio = switch (datos['inicio']) {
+    {
+      'nivel': final int nivel,
+      'vuelta': final int vuelta,
+      'en': final Timestamp en,
+    }
+        when Sala.leerClave(Sala.claveDe(nivel, vuelta)) != null =>
+      Inicio(nivel: nivel, vuelta: vuelta, en: en.millisecondsSinceEpoch),
+    _ => null,
+  };
   return Sala(
     codigo: codigo,
     enLinea: true,
+    inicio: inicio,
     jugadores: [for (final e in entradas) jugador('${e.key}', mapa(e.value))],
     resultados: resultados,
   );

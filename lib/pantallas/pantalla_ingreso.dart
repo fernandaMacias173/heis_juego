@@ -5,6 +5,7 @@ import '../modelos/heroe.dart';
 import '../tema/movil.dart';
 import '../widgets/pantalla_base.dart';
 import '../widgets/vivo.dart';
+import 'escucha_sala.dart';
 import 'pantalla_seleccion.dart';
 
 /// Pantalla 2. Nombre y correo, sin contraseña, o entrar como invitado.
@@ -52,9 +53,12 @@ class _PantallaIngresoState extends State<PantallaIngreso> {
   void _continuar() {
     if (!mounted) return;
     _estado.guia.vibrar(1);
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const PantallaSeleccion()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: rutaSeleccion,
+        builder: (_) => const PantallaSeleccion(),
+      ),
+    );
   }
 
   @override

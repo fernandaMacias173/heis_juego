@@ -16,6 +16,7 @@ import '../modelos/sala.dart';
 import '../modelos/tienda.dart';
 import '../servicios/sonido.dart';
 import '../tema/movil.dart';
+import '../widgets/cuenta_atras.dart';
 import '../widgets/escena.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/formas_calor.dart';
@@ -32,9 +33,21 @@ import 'pantalla_podio.dart';
 /// Un refugio en juego. Es la misma pantalla para los 27: todo lo que cambia
 /// viene del catálogo.
 class PantallaJuego extends StatefulWidget {
-  const PantallaJuego({super.key, required this.nivel, this.azar});
+  const PantallaJuego({
+    super.key,
+    required this.nivel,
+    this.azar,
+    this.clave,
+    this.cuenta,
+  });
 
   final int nivel;
+
+  /// Carrera de la sala en línea; sin ella, la próxima mía en este refugio.
+  final String? clave;
+
+  /// Salida en grupo: en vez de la presentación, corre esta cuenta atrás.
+  final CuentaAtras? cuenta;
 
   /// Permite fijar los escondites en las pruebas.
   final Random? azar;
@@ -68,6 +81,14 @@ class _PantallaJuegoState extends State<PantallaJuego>
     final j? when j.length > 1 => j,
     _ => const [],
   };
+
+  /// Mi carrera en la sala y quiénes ya la terminaron.
+  String? _clave;
+  Set<String> _llegaron = const {};
+  final _llegada = ValueNotifier<String?>(null);
+  Timer? _ocultarLlegada;
+  late CuentaAtras? _cuenta = widget.cuenta;
+
   int _indice = 0;
   int _monedasTurno = 0;
   final _resultados = <Resultado>[];
@@ -101,7 +122,16 @@ class _PantallaJuegoState extends State<PantallaJuego>
       const Duration(milliseconds: _pulso),
       (_) => _latido(),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _presentar());
+    if (_enLinea) {
+      _clave = widget.clave ?? _proximaClave();
+      _llegaron = _terminaron();
+      _estado.avisoEnPartida = _avisarArriba;
+      _estado.addListener(_mirarRivales);
+    }
+    _cuenta?.addListener(_contar);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _cuenta == null ? _presentar() : _contar(),
+    );
   }
 
   @override
@@ -109,7 +139,158 @@ class _PantallaJuegoState extends State<PantallaJuego>
     WidgetsBinding.instance.removeObserver(this);
     _motor?.cancel();
     _ocultarAviso?.cancel();
+    _ocultarLlegada?.cancel();
+    _estado.removeListener(_mirarRivales);
+    _soltarAviso();
+    _cuenta?.dispose();
+    _llegada.dispose();
     super.dispose();
+  }
+
+  // --- Sala en línea ---------------------------------------------------------
+
+  String? _proximaClave() =>
+      _enLinea ? _estado.sala?.siguienteClave(_nivel, _estado.yo.id) : null;
+
+  Set<String> _terminaron() => {...?_estado.sala?.resultados[_clave]?.keys};
+
+  /// La pantalla nueva puede haberlo tomado antes de cerrarse esta.
+  void _soltarAviso() {
+    if (_estado.avisoEnPartida == _avisarArriba) _estado.avisoEnPartida = null;
+  }
+
+  /// Cada segundo de la cuenta: número, tictac y vibración.
+  void _contar() {
+    final cuenta = _cuenta;
+    if (cuenta == null || !mounted) return;
+    final n = cuenta.value;
+    if (n > 0) {
+      setState(() {});
+      _estado.guia.vibrar(1);
+      if (n > 3) {
+        // De una vez, para que un número no corte la voz del anterior.
+        _estado.guia.decir('${_partida.refugio.nombre}. ¡Prepárate! 3, 2, 1.');
+      } else {
+        _estado.guia.tocar(Efecto.paso);
+      }
+      return;
+    }
+    setState(() => _cuenta = null);
+    cuenta.removeListener(_contar);
+    // Está avisando ahora mismo: se libera al terminar.
+    scheduleMicrotask(cuenta.dispose);
+    _estado.guia.tocar(Efecto.poder);
+    _estado.guia.vibrar(3);
+    _arrancar();
+    // Con la app fuera de la vista, la partida espera en pausa.
+    final vida = WidgetsBinding.instance.lifecycleState;
+    if (vida == AppLifecycleState.paused || vida == AppLifecycleState.hidden) {
+      _pausar();
+    }
+  }
+
+  void _arrancar() {
+    _enPausa = false;
+    if (_estado.modo.describePosicion) {
+      _dondeEstoy();
+    } else {
+      _estado.guia.decir('¡A buscar!');
+    }
+  }
+
+  /// Avisa cuando otro termina la misma carrera antes que yo. Sale del
+  /// resultado que ya se sube: no cuesta más escrituras.
+  void _mirarRivales() {
+    if (!mounted || _estado.avisoEnPartida != _avisarArriba) return;
+    final antes = _llegaron;
+    _llegaron = _terminaron();
+    final resultados = _estado.sala?.resultados[_clave];
+    final nuevos = [
+      for (final id in _llegaron)
+        if (id != _estado.yo.id && !antes.contains(id)) resultados![id]!,
+    ];
+    if (nuevos.isEmpty) return;
+    final nombres = nuevos.map((r) => r.jugador.nombre).join(' y ');
+    final varios = nuevos.length > 1;
+    // Quien se rindió terminó, pero no cruzó la puerta.
+    final cruzo = nuevos.every((r) => r.marca != null);
+    _avisarArriba(
+      '¡$nombres ya ${cruzo ? 'cruz' : 'termin'}${varios ? 'aron' : 'ó'}, '
+      'te ${varios ? 'están' : 'está'} esperando!',
+    );
+  }
+
+  /// Mensaje arriba, sobre el título: no tapa el tablero ni los controles.
+  void _avisarArriba(String texto) {
+    _estado.guia.tocar(Efecto.objeto);
+    _estado.guia.vibrar(2);
+    _estado.guia.decir(texto);
+    _llegada.value = texto;
+    _ocultarLlegada?.cancel();
+    _ocultarLlegada = Timer(
+      const Duration(seconds: 4),
+      () => _llegada.value = null,
+    );
+  }
+
+  Widget _cartelLlegada(BuildContext context) {
+    final colores = Theme.of(context).colorScheme;
+    final apaisado = esApaisado(context);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: SafeArea(
+          child: Align(
+            // Acostado no hay título: va sobre la columna de la cruceta.
+            alignment: apaisado ? Alignment.topLeft : Alignment.topCenter,
+            child: Container(
+              width: apaisado ? 192 : null,
+              constraints: const BoxConstraints(maxWidth: 420),
+              margin: EdgeInsets.symmetric(
+                horizontal: apaisado ? 2 : 10,
+                vertical: 4,
+              ),
+              child: ValueListenableBuilder(
+                valueListenable: _llegada,
+                builder: (context, texto, _) => texto == null
+                    ? const SizedBox()
+                    : Material(
+                        color: colores.primary,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.flag, color: colores.onPrimary),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  texto,
+                                  maxLines: apaisado ? 3 : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textScaler: MediaQuery.textScalerOf(context)
+                                      .clamp(maxScaleFactor: 1.2),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    height: 1.15,
+                                    fontWeight: FontWeight.w800,
+                                    color: colores.onPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Si la app pasa a segundo plano, el juego se detiene solo.
@@ -359,13 +540,7 @@ class _PantallaJuegoState extends State<PantallaJuego>
         ),
       ],
     );
-    if (!mounted) return;
-    _enPausa = false;
-    if (_estado.modo.describePosicion) {
-      _dondeEstoy();
-    } else {
-      _estado.guia.decir('¡A buscar!');
-    }
+    if (mounted) _arrancar();
   }
 
   Future<void> _pausar() async {
@@ -511,7 +686,13 @@ class _PantallaJuegoState extends State<PantallaJuego>
     String? clave;
     if (_enLinea) {
       // El premio llega solo cuando terminan todos.
-      clave = _estado.publicarResultado(_nivel, _resultados.single);
+      clave = _estado.publicarResultado(
+        _nivel,
+        _resultados.single,
+        carrera: _clave,
+      );
+      _soltarAviso();
+      _llegada.value = null;
     } else {
       // Se guarda antes de mostrarlo: cerrar la app no pierde el premio.
       final bonos = puestos.fold(0, (a, p) => a + p.bono);
@@ -533,7 +714,8 @@ class _PantallaJuegoState extends State<PantallaJuego>
         ),
       ),
     );
-    if (!mounted) return;
+    // Otra partida de la sala pudo abrirse encima y cerrar el podio.
+    if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
     if (alguien && esUltimo) {
       await Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => const PantallaComic()));
@@ -663,6 +845,11 @@ class _PantallaJuegoState extends State<PantallaJuego>
       if (opcion != 'otra') _nivel++;
       _indice = 0;
       _resultados.clear();
+      if (_enLinea) {
+        _clave = _proximaClave();
+        _llegaron = _terminaron();
+        _estado.avisoEnPartida = _avisarArriba;
+      }
       _reiniciarTurno();
     });
     if (opcion == 'repetir') {
@@ -711,96 +898,119 @@ class _PantallaJuegoState extends State<PantallaJuego>
       },
       child: Focus(
         autofocus: true,
-        child: PantallaBase(
-          titulo: _titulo,
-          anchoMaximo: apaisado ? double.infinity : 960,
-          sinBarra: apaisado,
-          subtitulosFijos: true,
-          acciones: [_botonPausa()],
-          child: LayoutBuilder(
-            builder: (context, espacio) {
-              if (apaisado) return _apaisado(espacio);
-              final cruceta = !movil
-                  ? 58.0
-                  : espacio.maxWidth < 350
-                  ? 50.0
-                  : espacio.maxWidth >= 400 && espacio.maxHeight >= 700
-                  ? 64.0
-                  : 58.0;
-              // En teléfonos bajos el tablero importa más que el paisaje.
-              final conPaisaje = !movil || espacio.maxHeight >= 600;
-              final ancho = espacio.maxWidth >= 720;
-              // En vertical el paisaje va encima del tablero.
-              final proporcion =
-                  _partida.columnas /
-                  (_partida.filas + (ancho || !conPaisaje ? 0 : _altoPaisaje));
-              // Lo que ocupan marcador y controles en vertical.
-              final resto =
-                  (movil ? 284.0 + (cruceta - 58) * 3 : 268.0) +
-                  (modo.describePosicion ? 60 : 0) +
-                  (_puedeVerDeNoche ? 52 : 0);
-              final anchoTablero = ancho
-                  ? min(
-                      (espacio.maxHeight - 12) * proporcion,
-                      espacio.maxWidth - 400,
-                    )
-                  : min(
-                      espacio.maxWidth - 8,
-                      (espacio.maxHeight - resto) * proporcion,
-                    );
-              final lado = max(movil ? 156.0 : 230.0, anchoTablero);
-              final tablero = SizedBox(width: lado, child: _tablero());
-              return Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 6,
-                  ),
-                  child: ancho
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            tablero,
-                            const SizedBox(width: 24),
-                            SizedBox(
-                              width: 350,
-                              child: Column(
-                                children: [
-                                  _paisaje(350, 120),
-                                  const SizedBox(height: 14),
-                                  _marcador(),
-                                  const SizedBox(height: 14),
-                                  _controles(58),
-                                ],
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            _marcador(),
-                            const SizedBox(height: 2),
-                            if (conPaisaje)
-                              _paisaje(
-                                lado,
-                                max(
-                                  movil ? 48 : 0,
-                                  lado / _partida.columnas * _altoPaisaje,
+        child: _conAvisos(
+          PantallaBase(
+            titulo: _titulo,
+            anchoMaximo: apaisado ? double.infinity : 960,
+            sinBarra: apaisado,
+            subtitulosFijos: true,
+            acciones: [_botonPausa()],
+            child: LayoutBuilder(
+              builder: (context, espacio) {
+                if (apaisado) return _apaisado(espacio);
+                final cruceta = !movil
+                    ? 58.0
+                    : espacio.maxWidth < 350
+                    ? 50.0
+                    : espacio.maxWidth >= 400 && espacio.maxHeight >= 700
+                    ? 64.0
+                    : 58.0;
+                // En teléfonos bajos el tablero importa más que el paisaje.
+                final conPaisaje = !movil || espacio.maxHeight >= 600;
+                final ancho = espacio.maxWidth >= 720;
+                // En vertical el paisaje va encima del tablero.
+                final proporcion =
+                    _partida.columnas /
+                    (_partida.filas +
+                        (ancho || !conPaisaje ? 0 : _altoPaisaje));
+                // Lo que ocupan marcador y controles en vertical.
+                final resto =
+                    (movil ? 284.0 + (cruceta - 58) * 3 : 268.0) +
+                    (modo.describePosicion ? 60 : 0) +
+                    (_puedeVerDeNoche ? 52 : 0);
+                final anchoTablero = ancho
+                    ? min(
+                        (espacio.maxHeight - 12) * proporcion,
+                        espacio.maxWidth - 400,
+                      )
+                    : min(
+                        espacio.maxWidth - 8,
+                        (espacio.maxHeight - resto) * proporcion,
+                      );
+                final lado = max(movil ? 156.0 : 230.0, anchoTablero);
+                final tablero = SizedBox(width: lado, child: _tablero());
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    child: ancho
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              tablero,
+                              const SizedBox(width: 24),
+                              SizedBox(
+                                width: 350,
+                                child: Column(
+                                  children: [
+                                    _paisaje(350, 120),
+                                    const SizedBox(height: 14),
+                                    _marcador(),
+                                    const SizedBox(height: 14),
+                                    _controles(58),
+                                  ],
                                 ),
                               ),
-                            tablero,
-                            const SizedBox(height: 8),
-                            _controles(cruceta),
-                          ],
-                        ),
-                ),
-              );
-            },
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              _marcador(),
+                              const SizedBox(height: 2),
+                              if (conPaisaje)
+                                _paisaje(
+                                  lado,
+                                  max(
+                                    movil ? 48 : 0,
+                                    lado / _partida.columnas * _altoPaisaje,
+                                  ),
+                                ),
+                              tablero,
+                              const SizedBox(height: 8),
+                              _controles(cruceta),
+                            ],
+                          ),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// En una sala en línea, encima van la cuenta atrás y los avisos.
+  Widget _conAvisos(Widget pantalla) => !_enLinea
+      ? pantalla
+      : Stack(
+          fit: StackFit.expand,
+          children: [
+            pantalla,
+            Builder(builder: _cartelLlegada),
+            if (_cuenta case final cuenta?)
+              PanelCuenta(
+                numero: cuenta.value,
+                refugio: _partida.refugio.nombre,
+                jugadores: (_estado.sala?.jugadores ?? const [])
+                    .map((j) => j.nombre)
+                    .join(' · '),
+                heroe: _partida.heroe,
+              ),
+          ],
+        );
 
   String get _titulo => _turno == null || _enLinea
       ? _partida.refugio.nombre
